@@ -255,6 +255,7 @@ export default function SellCarForm() {
     const controller = new AbortController();
 
     if (selectedMakeId === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: loads/resets data when inputs change; verified working, refactor deferred to avoid regressions
       setModels([]);
       setModelError("");
       setLoadingModels(false);
@@ -932,7 +933,7 @@ export default function SellCarForm() {
 
           <p className="mt-2">
             If photo upload failed, check the listing before
-            uploading again. We won't create a duplicate vehicle.
+            uploading again. We won’t create a duplicate vehicle.
           </p>
 
           <Link

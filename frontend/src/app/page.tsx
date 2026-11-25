@@ -153,7 +153,7 @@ export default async function Home() {
                 Marketplace temporarily unavailable
               </h3>
               <p className="mt-3 text-sm">
-                We couldn't connect to REVV's vehicle
+                We couldn’t connect to REVV’s vehicle
                 service. Check the backend and refresh.
               </p>
             </div>
@@ -184,7 +184,7 @@ export default async function Home() {
           </h2>
 
           <p className="mt-5 max-w-2xl leading-8 text-slate-400">
-            We're building a connected platform that
+            We’re building a connected platform that
             makes automotive buying, selling and
             vehicle management simpler.
           </p>
@@ -355,8 +355,8 @@ export default async function Home() {
           </h2>
 
           <p className="mt-7 max-w-2xl text-base leading-8 text-slate-400">
-            AI is central to REVV's future.
-            We're developing intelligent tools that
+            AI is central to REVV’s future.
+            We’re developing intelligent tools that
             aim to make vehicle buying, selling
             and inventory decisions more informed.
           </p>

@@ -122,3 +122,12 @@ html { scroll-behavior: smooth; }
 
 .revv3d[data-mode="static"] .revv3d-fallback { background-image: url('/hero3d/reference-still.webp'); }
 
+
+/* Hero plate crop is computed by plateLayout() (hero3d/sequence.ts) so the parked
+   car stays in frame at every aspect ratio; these must stay last to win. */
+.revv3d-fallback { background-position: var(--revv-plate-x, 50%) center; }
+.revv3d[data-mode="static"] .revv3d-fallback { background-position: var(--revv-still-x, 50%) center; }
+@media (max-width: 759px) {
+  .revv3d-fallback { background-position: var(--revv-plate-x, 42%) center; }
+  .revv3d[data-mode="static"] .revv3d-fallback { background-position: var(--revv-still-x, 42%) center; }
+}

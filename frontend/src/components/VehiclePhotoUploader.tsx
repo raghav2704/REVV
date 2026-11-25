@@ -46,6 +46,7 @@ export default function VehiclePhotoUploader({
       url: URL.createObjectURL(file),
     }));
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- object URLs must be created and revoked in an effect, not during render
     setPreviews(created);
 
     return () => {

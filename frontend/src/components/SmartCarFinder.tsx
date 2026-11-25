@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import VehicleComparison from "./VehicleComparison";
+import InterpretationReview, {
+  type Interpretation,
+} from "./InterpretationReview";
 import RecommendationCard, {
   money,
   type RecommendationMatch as Match,
@@ -33,6 +36,9 @@ type Result = {
   near_matches: Match[];
   notes: string[];
   interpreted: Record<string, unknown>;
+  evidence: Interpretation["evidence"];
+  suggestions: Interpretation["suggestions"];
+  unsupported: Interpretation["unsupported"];
   preferences: Record<string, unknown>;
   candidates_considered: number;
   empty_message: string | null;
@@ -189,6 +195,10 @@ export default function SmartCarFinder() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
+  const [preview, setPreview] = useState<Interpretation | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [applied, setApplied] = useState(false);
+  const [refineOpen, setRefineOpen] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const results = useRef<HTMLElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -256,6 +266,109 @@ export default function SmartCarFinder() {
         Must have · {FILTER_NAMES[key].toLowerCase()}
       </label>
     );
+  }
+  async function previewText() {
+    if (!text.trim()) return;
+    setPreviewing(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/recommendations/interpret", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          response.status === 429
+            ? "Too many checks. Please wait a minute and try again."
+            : "We couldn’t read that description. Please shorten it or use the filters.",
+        );
+      setPreview(data as Interpretation);
+      setApplied(false);
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "Please try again.",
+      );
+    } finally {
+      setPreviewing(false);
+    }
+  }
+  // Copies interpreted text into the explicit controls, where it can be edited.
+  function applyInterpretation(data: Interpretation) {
+    const values = data.interpreted;
+    dirty();
+    if (typeof values.max_budget === "number")
+      setMaximum(String(values.max_budget));
+    if (typeof values.min_budget === "number")
+      setMinimum(String(values.min_budget));
+    const blocked = new Set(excludedMakes.map((make) => make.toLowerCase()));
+    if (Array.isArray(values.makes))
+      setSelectedMakes((old) => [
+        ...new Set([
+          ...old,
+          ...(values.makes as string[]).filter(
+            (make) => !blocked.has(make.toLowerCase()),
+          ),
+        ]),
+      ].slice(0, 12));
+    if (Array.isArray(values.models))
+      setSelectedModels((old) =>
+        [...new Set([...old, ...(values.models as string[])])].slice(0, 12),
+      );
+    const next: Record<string, string> = {};
+    for (const key of [
+      "body_type",
+      "fuel_type",
+      "transmission",
+      "drivetrain",
+      "location",
+      "min_year",
+      "max_mileage",
+      "min_seats",
+    ])
+      if (values[key] !== undefined && values[key] !== null)
+        next[key] = String(values[key]);
+    if (next.fuel_type && excludedFuels.includes(next.fuel_type))
+      delete next.fuel_type;
+    setFilters((old) => ({ ...old, ...next }));
+    if (Array.isArray(values.mandatory))
+      setMandatory((old) => [
+        ...new Set([...old, ...(values.mandatory as Filter[])]),
+      ]);
+    if (values.priorities && typeof values.priorities === "object")
+      setPriorities((old) => ({
+        ...(values.priorities as Partial<Record<Personal, number>>),
+        ...old,
+      }));
+    setText("");
+    setPreview(null);
+    setApplied(true);
+    setRefineOpen(true);
+  }
+  function applySuggestions(suggestions: Interpretation["suggestions"]) {
+    dirty();
+    const makesOut = suggestions.exclude_makes ?? [];
+    const fuelsOut = suggestions.exclude_fuels ?? [];
+    setExcludedMakes((old) => [...new Set([...old, ...makesOut])].slice(0, 12));
+    setSelectedMakes((old) => old.filter((make) => !makesOut.includes(make)));
+    setExcludedFuels((old) => [...new Set([...old, ...fuelsOut])]);
+    if (filters.fuel_type && fuelsOut.includes(filters.fuel_type))
+      choose("fuel_type", "");
+  }
+  // Hide suggested exclusions the user has already applied.
+  function pending<T extends Interpretation>(data: T): T {
+    return {
+      ...data,
+      suggestions: {
+        exclude_makes: (data.suggestions?.exclude_makes ?? []).filter(
+          (make) => !excludedMakes.includes(make),
+        ),
+        exclude_fuels: (data.suggestions?.exclude_fuels ?? []).filter(
+          (fuel) => !excludedFuels.includes(fuel),
+        ),
+      },
+    };
   }
   function choose(key: string, value: string) {
     dirty();
@@ -438,10 +551,43 @@ export default function SmartCarFinder() {
                 maxLength={1000}
                 rows={4}
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  setPreview(null);
+                  setApplied(false);
+                }}
                 className={`${input} resize-y leading-6`}
                 placeholder="I have $35,000 and want a sporty European sedan with low kilometres."
               />
+              {text.trim() && !preview && (
+                <button
+                  type="button"
+                  onClick={() => void previewText()}
+                  disabled={previewing}
+                  className="mt-2 min-h-10 rounded-lg border border-blue-300/30 px-3 text-xs font-semibold text-blue-200 hover:bg-blue-500/10 disabled:opacity-60"
+                >
+                  {previewing ? "Checking…" : "Check what we understood"}
+                </button>
+              )}
+              {preview && (
+                <div className="mt-3">
+                  <InterpretationReview
+                    data={pending(preview)}
+                    compact
+                    applied={applied}
+                    onApply={() => applyInterpretation(preview)}
+                    onApplySuggestions={() =>
+                      applySuggestions(pending(preview).suggestions)
+                    }
+                  />
+                </div>
+              )}
+              {applied && !preview && (
+                <p role="status" className="mt-2 text-[11px] text-emerald-300">
+                  Your description was applied to the filters below. Edit them
+                  in “Refine your vehicle preferences”.
+                </p>
+              )}
               <p className="mt-2 text-[10px] leading-5 text-slate-500">
                 Simple keyword rules, not a generative AI model. Your
                 description isn’t stored. No paid AI service is used.
@@ -517,7 +663,11 @@ export default function SmartCarFinder() {
                 ))}
               </div>
             </section>
-            <details className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6">
+            <details
+              open={refineOpen}
+              onToggle={(event) => setRefineOpen(event.currentTarget.open)}
+              className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6"
+            >
               <summary className="cursor-pointer text-sm font-semibold">
                 03 / Refine your vehicle preferences
               </summary>
@@ -958,49 +1108,20 @@ export default function SmartCarFinder() {
                     {note}
                   </p>
                 ))}
-                {Object.keys(result.interpreted).length > 0 && (
-                  <details className="mt-3">
-                    <summary className="cursor-pointer font-semibold text-blue-300">
-                      Review interpreted text preferences
-                    </summary>
-                    <dl className="mt-2 space-y-1">
-                      {Object.entries(result.interpreted).map(
-                        ([key, value]) => (
-                          <div key={key}>
-                            <dt className="inline font-semibold">
-                              {(
-                                {
-                                  max_budget: "Maximum budget",
-                                  makes: "Manufacturers",
-                                  models: "Models",
-                                  min_year: "Minimum year",
-                                  max_mileage: "Maximum kilometres",
-                                  priorities: "Priorities",
-                                } as Record<string, string>
-                              )[key] || key.replaceAll("_", " ")}
-                              :{" "}
-                            </dt>
-                            <dd className="inline">
-                              {Array.isArray(value)
-                                ? value.join(", ")
-                                : typeof value === "object" && value !== null
-                                  ? Object.keys(value)
-                                      .map(
-                                        (name) =>
-                                          PERSONAL.find(
-                                            (item) => item.key === name,
-                                          )?.label || name,
-                                      )
-                                      .join(", ")
-                                  : String(value)}
-                            </dd>
-                          </div>
-                        ),
-                      )}
-                    </dl>
-                  </details>
-                )}
               </div>
+              {(Object.keys(result.interpreted).length > 0 ||
+                (result.unsupported ?? []).length > 0) && (
+                <div className="mb-5">
+                  <InterpretationReview
+                    data={{ ...pending(result), notes: [] }}
+                    onApply={() => applyInterpretation(result)}
+                    onApplySuggestions={() =>
+                      applySuggestions(pending(result).suggestions)
+                    }
+                    applied={applied}
+                  />
+                </div>
+              )}
               {result.matches.length === 0 ? (
                 <div
                   role="status"

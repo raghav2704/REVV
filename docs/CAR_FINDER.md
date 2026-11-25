@@ -50,3 +50,103 @@ Existing dirty security files are separate baseline work. No database migration,
 ## Remaining recommendations
 
 Populate trustworthy structured performance, equipment, consumption and ownership-cost data before ranking those preferences. Expand the tested model/phrase taxonomy deliberately; unsupported free text is not general language understanding. Seller data and demo markers are not independently verified. Add scheduled browser regression coverage and resolve existing project-wide lint debt separately. This work does not certify all existing marketplace features or production security.
+
+---
+
+# Update — scoring 2.1 (25 November 2026, second pass)
+
+## Why
+
+A read-only audit of the live catalogue showed 13 of the 19 active listings have no
+body type, fuel, transmission, drivetrain or seat data. Those criteria were therefore
+"unknown" for most cars, which made rankings weak even though the scoring was honest.
+
+## Matching accuracy
+
+- **Model reference** (`backend/app/recommendations/reference.py`, version `2026-11-25`).
+  A curated table of facts that are true of *every* version of a model line, stored as
+  the complete set of possible values (e.g. every Prius is Hybrid or Plug-in Hybrid;
+  every Tesla Model 3 is an electric sedan; every 2019+ Supra is a 2-seat RWD coupe).
+  Used only when the seller left a field blank:
+  - wanted value not in the set → confidently **unmet** (e.g. a Prius cannot be an SUV);
+  - set is exactly the wanted value → **matched at 80% credit** until seller-confirmed;
+  - wanted value is one of several → stays **unknown**, listing the possibilities.
+  Seller-listed data always wins. Model reference never satisfies a "Must have" filter.
+  Every breakdown row now carries `source: "listing" | "model_reference" | null` and the
+  UI labels reference rows. No quality, reliability or brand claims are added.
+- **Fuel exclusions** now admit a listing with unrecorded fuel only when the reference
+  proves none of the excluded fuels is possible (an unrecorded Prius passes "no diesel";
+  an unrecorded RAV4 does not).
+- **Compatibility rules**: CVT satisfies an Automatic preference (and a mandatory
+  Automatic filter); Automatic vs CVT, Hybrid vs Plug-in Hybrid and AWD vs 4WD earn
+  explained partial credit instead of a flat mismatch.
+- **Normalization**: make aliases (Mercedes Benz / Merc / VW / Alfa) in scoring, hard
+  filters and exclusions; macron-insensitive locations (Whangārei); a small suburb→city
+  map (Takapuna → Auckland, Lower Hutt → Wellington…) used consistently by soft scoring
+  and the mandatory location SQL filter.
+- Live effect, all 19 listings, single-criterion queries: body-type unknowns 13 → 0,
+  fuel unknowns 13 → 4, seat unknowns 13 → 10.
+
+## Interpretation
+
+- Negation is scoped to its clause instead of discarding the whole description.
+  Negated supported makes/fuels ("no diesel", "avoid BMW", "not a Tesla") become
+  **suggested exclusions** that the user must confirm; nothing is excluded automatically.
+  Unsupported negations ("not too old") are quoted back as not interpreted.
+- Negated bounds are read as bounds: "no older than 2018", "no more than 80,000 km".
+- New phrases: "kms", "grand", "budget 28000", "newer than", number-word seating
+  ("seven seater"), people mover/MPV, cabriolet/roadster, 4x4, more makes/models
+  (Supra, Prius, Aqua, X5, R8, 911, IS 350, Giulia, XUV700, Model Y, Leaf, Hilux…).
+  Model spellings are canonical (CX5 → CX-5).
+- False-positive guards: "good on gas" ≠ Petrol, "android auto" ≠ Automatic,
+  "mini SUV" ≠ Mini, bare years are never budgets.
+- Approximate budgets ("around 30 grand") are flagged as treated as a firm maximum.
+  Several locations or conflicting choices are flagged instead of picking one.
+- **Unsupported concepts** (colour, equipment, towing, fuel consumption, warranty/service
+  history, safety rating, boot space) are reported as "not used for matching".
+- Every inference carries its evidence phrase (`evidence` in the response).
+
+## API
+
+- `POST /api/v1/recommendations/interpret` `{text}` → interpretation preview. No database
+  access, nothing stored, 60/min per IP, same origin protection, `extra="forbid"`, 1,000
+  character limit.
+- `/cars` adds `evidence`, `suggestions`, `unsupported`, `reference_version`;
+  `scoring_version` is now `2.1`.
+
+## UI
+
+- "Check what we understood" previews the description as phrase → field chips.
+- "Use these as filters" copies the interpretation into the editable controls, clears the
+  description and opens the refine panel. Suggested exclusions have their own confirm
+  button and disappear once applied.
+- Breakdown rows show a "model reference" badge; partial matches have their own colour.
+- Mobile navigation collapses into a menu below 768px (header 69px instead of ~175px).
+
+## Validation (this pass)
+
+- Backend: **177 passed** (140 previous + 37 new) via `python tests/run_security.py`
+  (connection-local temporary tables only). One existing assertion changed intentionally:
+  "Mazda CX5" now interprets to the canonical `CX-5`. Two existing exclusion tests now
+  use an unreferenced model so they still verify "unrecorded fuel without proof is excluded".
+- TypeScript passed. Production build passed.
+- **Full-project ESLint: 0 errors, 0 warnings** (was 25 errors, 2 warnings). 12 unescaped
+  apostrophes were fixed in text; the 10 `set-state-in-effect`, 3 R3F `immutability` and 2
+  auth-reload warnings are intentional patterns, resolved with single-line suppressions that
+  state the reason, not refactors (to avoid regressions in messaging, Seller Studio, admin,
+  upload and hero code).
+- Why the installed ESLint hangs: ~6,500 files in `frontend/node_modules` are iCloud-evicted
+  ("dataless") placeholders that never download. Lint was run with a temporary toolchain at
+  the lockfile's exact versions (eslint 9.39.5, eslint-config-next 16.4.6, next 16.4.6) outside
+  the project. Fix: exclude the project from iCloud Desktop & Documents sync (or move it), then
+  reinstall `node_modules`.
+- Browser (desktop 800–1440px and 390px mobile): preview chips, suggestion confirm, apply to
+  filters, search, reference badge/wording, no horizontal overflow, mobile menu open/close.
+
+## Remaining limitations
+
+- The reference covers ~22 model lines; unlisted fields on other models stay unknown.
+  The real fix is complete seller data. Consider making body/fuel/transmission required in
+  the sell flow (not done: it changes the listing workflow).
+- `condition` and `vehicle_origin` (e.g. "NZ New") are stored but not yet finder criteria.
+- Interpretation is still a curated phrase list, not general language understanding.

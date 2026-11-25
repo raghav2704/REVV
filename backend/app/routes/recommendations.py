@@ -2,8 +2,8 @@
 
 import re
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import ValidationError
-from sqlalchemy import func, select, text, and_, not_
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import case, func, select, text, and_, not_, or_
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
@@ -11,6 +11,14 @@ from app.models import Vehicle, VehicleImage
 from app.security import auth_rate_limit
 from app.recommendations.schemas import FinderRequest
 from app.recommendations.interpreter import get_interpreter
+from app.recommendations.reference import (
+    COMPATIBLE_FOR_MANDATORY,
+    REGION_OF,
+    fold,
+    REFERENCE_VERSION,
+    make_key,
+    reference_values,
+)
 from app.recommendations.engine import (
     demo_listing,
     rank,
@@ -23,6 +31,18 @@ from app.recommendations.engine import (
 
 router = APIRouter(prefix="/api/v1/recommendations", tags=["Smart Car Finder"])
 CANDIDATE_LIMIT = 2000
+SCORING_VERSION = "2.1"
+
+
+def make_column():
+    """SQL equivalent of reference.make_key for seller-entered makes."""
+    column = func.regexp_replace(func.lower(Vehicle.make), "[^0-9a-z]", "", "g")
+    return case(
+        (column.in_(["mercedes", "merc"]), "mercedesbenz"),
+        (column == "vw", "volkswagen"),
+        (column == "alfa", "alfaromeo"),
+        else_=column,
+    )
 
 
 def get_db():
@@ -86,7 +106,42 @@ def interpret_request(payload):
         notes.append(
             "Filled-in form selections override interpreted text. Clear the description to remove text-derived preferences. Text-derived filters are soft unless a supported seating requirement is explicitly mandatory. Budget is always a hard limit for best matches."
         )
-    return preferences, interpretation.inferred, notes
+    return preferences, interpretation, notes
+
+
+def interpretation_payload(interpretation):
+    return {
+        "interpreted": interpretation.inferred,
+        "evidence": interpretation.evidence,
+        "suggestions": interpretation.suggestions,
+        "unsupported": interpretation.unsupported,
+    }
+
+
+class InterpretRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=1000)
+
+    @field_validator("text")
+    @classmethod
+    def safe_text(cls, value):
+        if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
+            raise ValueError("Unsupported control character")
+        return value.strip()
+
+
+@router.post("/interpret")
+def interpret_text(payload: InterpretRequest, request: Request):
+    """Preview what the rules understood. No database access, nothing stored."""
+    auth_rate_limit(request, "car_finder_interpret_ip", 60, 60)
+    try:
+        interpretation = get_interpreter().interpret(payload.text)
+    except ValueError:
+        raise HTTPException(
+            503,
+            "Only the free rules provider is available. No external AI service was called.",
+        ) from None
+    return {"provider": "rules", "notes": interpretation.notes, **interpretation_payload(interpretation)}
 
 
 @router.post("/cars")
@@ -95,7 +150,8 @@ def recommend_cars(
 ):
     auth_rate_limit(request, "car_finder_ip", 30, 60)
     try:
-        preferences, inferred, notes = interpret_request(payload)
+        preferences, interpretation, notes = interpret_request(payload)
+        inferred = interpretation.inferred
     except ValidationError:
         raise HTTPException(
             422,
@@ -124,17 +180,18 @@ def recommend_cars(
         )
     if preferences.exclude_makes:
         query = query.where(
-            func.lower(Vehicle.make).not_in(
-                [item.casefold() for item in preferences.exclude_makes]
-            )
+            make_column().not_in([make_key(item) for item in preferences.exclude_makes])
         )
     if preferences.exclude_fuels:
-        # Unknown fuel must not silently pass a mandatory exclusion.
+        # Unknown fuel must not silently pass a hard exclusion. Unlisted fuel
+        # passes only when the model reference rules out every excluded fuel.
         query = query.where(
-            Vehicle.fuel_type.is_not(None),
-            func.lower(Vehicle.fuel_type).not_in(
-                [item.casefold() for item in preferences.exclude_fuels]
-            ),
+            or_(
+                Vehicle.fuel_type.is_(None),
+                func.lower(Vehicle.fuel_type).not_in(
+                    [item.casefold() for item in preferences.exclude_fuels]
+                ),
+            )
         )
     if preferences.min_budget is not None:
         query = query.where(Vehicle.price_nzd >= preferences.min_budget)
@@ -149,10 +206,9 @@ def recommend_cars(
                     "g",
                 )
                 values = [model_key(item) for item in value]
+                query = query.where(func.lower(column).in_(values))
             else:
-                column = Vehicle.make
-                values = [item.casefold() for item in value]
-            query = query.where(func.lower(column).in_(values))
+                query = query.where(make_column().in_([make_key(i) for i in value]))
         elif field == "min_seats":
             query = query.where(Vehicle.seats >= value)
         elif field == "min_year":
@@ -160,11 +216,22 @@ def recommend_cars(
         elif field == "max_mileage":
             query = query.where(Vehicle.mileage_km <= value)
         elif field == "location":
+            places = [value.casefold()] + [
+                place for place, city in REGION_OF.items() if fold(city) == fold(value)
+            ]
             query = query.where(
-                func.lower(Vehicle.location).contains(value.casefold(), autoescape=True)
+                or_(
+                    *(
+                        func.lower(Vehicle.location).contains(place, autoescape=True)
+                        for place in places
+                    )
+                )
             )
         else:
-            query = query.where(func.lower(getattr(Vehicle, field)) == value.casefold())
+            accepted = COMPATIBLE_FOR_MANDATORY.get(field, {}).get(value, [value])
+            query = query.where(
+                func.lower(getattr(Vehicle, field)).in_([v.casefold() for v in accepted])
+            )
     db.execute(text("SET LOCAL statement_timeout = '2000ms'"))
     cars = bounded_rows(
         db,
@@ -173,6 +240,18 @@ def recommend_cars(
         ).limit(CANDIDATE_LIMIT + 1),
     )
     truncated = len(cars) > CANDIDATE_LIMIT
+    if preferences.exclude_fuels:
+        excluded = set(preferences.exclude_fuels)
+        cars = [
+            car
+            for car in cars
+            if car.fuel_type is not None
+            or (
+                (possible := reference_values(car, "fuel_type", model_key))
+                is not None
+                and not possible & excluded
+            )
+        ]
     ranked = [rank(car, preferences) for car in cars[:CANDIDATE_LIMIT]]
     best = sorted(
         (item for item in ranked if not item.over_budget),
@@ -255,9 +334,10 @@ def recommend_cars(
         )
     return {
         "provider": "rules",
-        "scoring_version": "2.0",
+        "scoring_version": SCORING_VERSION,
+        "reference_version": REFERENCE_VERSION,
         "preferences": preferences.model_dump(exclude={"text"}),
-        "interpreted": inferred,
+        **interpretation_payload(interpretation),
         "notes": notes,
         "candidate_limit_reached": truncated,
         "candidates_considered": min(len(cars), CANDIDATE_LIMIT),

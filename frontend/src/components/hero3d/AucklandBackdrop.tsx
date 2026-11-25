@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useTexture } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { SRGBColorSpace } from "three";
+import { plateLayout } from "./sequence";
 
 /** Reference-matched dusk plate. Camera and skyline stay fixed during the drive. */
 export default function AucklandBackdrop() {
@@ -21,7 +22,7 @@ export default function AucklandBackdrop() {
     const height = Math.min(1, imageAspect / aspect);
     // Preserve the full reference on desktop; retain the skyline in a portrait crop.
     texture.repeat.set(width, height);
-    texture.offset.set((1 - width) * (size.width < 760 ? 0.42 : 0.5), (1 - height) * 0.5);
+    texture.offset.set((1 - width) * plateLayout(size.width, size.height).crop, (1 - height) * 0.5);
   }, [texture, size.width, size.height]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <primitive attach="background" object={texture} />;

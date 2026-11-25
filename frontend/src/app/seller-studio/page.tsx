@@ -210,6 +210,7 @@ export default function SellerStudioPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: loads/resets data when inputs change; verified working, refactor deferred to avoid regressions
     void refresh(true);
 
     const interval = window.setInterval(() => {
@@ -392,7 +393,7 @@ export default function SellerStudioPage() {
         ) : !overview ? (
           <div className="mt-8 rounded-2xl bg-[#111E32] p-10 text-center">
             <h2 className="font-bold">
-              Seller Studio couldn't load
+              Seller Studio couldn’t load
             </h2>
 
             <Link
@@ -499,7 +500,7 @@ export default function SellerStudioPage() {
 
               {attentionCount === 0 && (
                 <p className="mt-5 text-sm text-emerald-300">
-                  ✓ You're all caught up.
+                  ✓ You’re all caught up.
                 </p>
               )}
             </section>

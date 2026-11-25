@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import ScrollSequence from "./ScrollSequence";
+import { plateLayout } from "./sequence";
 
 const HeroCanvas = dynamic(() => import("./HeroCanvas"), { ssr: false });
 class SceneBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
@@ -21,6 +22,23 @@ export default function Revv3DHero({ vehicleCount, locationCount }: Props) {
   const [mountScene, setMountScene] = useState(false);
   const ready = useCallback(() => setMode("ready"), []);
   const failure = useCallback(() => { setMode("static"); setMountScene(false); }, []);
+  // Keep the CSS fallback/still cropped exactly like the WebGL backdrop.
+  useEffect(() => {
+    const element = root.current;
+    const stage = element?.querySelector<HTMLElement>(".revv3d-stage");
+    if (!element || !stage) return;
+    const update = () => {
+      const { width, height } = stage.getBoundingClientRect();
+      if (!width || !height) return;
+      const layout = plateLayout(width, height);
+      element.style.setProperty("--revv-plate-x", `${(layout.crop * 100).toFixed(2)}%`);
+      element.style.setProperty("--revv-still-x", `${(layout.stillCrop * 100).toFixed(2)}%`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false;

@@ -244,6 +244,7 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (selectedId === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: loads/resets data when inputs change; verified working, refactor deferred to avoid regressions
       setMessages([]);
       return;
     }

@@ -138,12 +138,14 @@ export default function Vehicle3D({ progress }: { progress: MutableRefObject<num
     model.materials.forEach((material) => material.dispose());
     reflection.materials.forEach((material) => material.dispose());
   }, [model, reflection, contact]);
+  // eslint-disable-next-line react-hooks/immutability -- React Three Fiber: Three.js objects are mutated imperatively by design
   useFrame(() => {
     const p = progress.current;
     const x = vehicleX(p);
     // Mild brake dive and rebound affect only the sprung body; tyres stay on the road.
     const braking = smooth(0.29, 0.39, p) * (1 - smooth(0.405, 0.47, p));
     const departure = smooth(0.65, 0.72, p) * (1 - smooth(0.78, 0.86, p));
+    // eslint-disable-next-line react-hooks/immutability -- React Three Fiber: Three.js objects are mutated imperatively by design
     model.chassis.rotation.z = braking * 0.012 - departure * 0.007;
     model.chassis.position.y = -braking * 0.009;
     const reflectedChassis = reflection.body.getObjectByName("chassis");

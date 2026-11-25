@@ -3,6 +3,13 @@
 import re
 from dataclasses import dataclass
 from app.recommendations.schemas import FinderRequest
+from app.recommendations.reference import (
+    COMPATIBILITY,
+    REFERENCE_CONFIDENCE,
+    location_matches,
+    make_key,
+    reference_values,
+)
 
 # Changing these changes ranking, not eligibility. Keep versioned with docs/tests.
 WEIGHTS = {
@@ -68,7 +75,7 @@ def rank(car, preferences: FinderRequest) -> Ranked:
     known_weight = total_weight = earned = 0.0
     reasons, unmet, unknown, breakdown = [], [], [], []
 
-    def factor(name, weight, value, explanation, failure):
+    def factor(name, weight, value, explanation, failure, source="listing", status=None):
         nonlocal known_weight, total_weight, earned
         weight *= preferences.criterion_importance.get(name, 2) / 2
         total_weight += weight
@@ -85,12 +92,12 @@ def rank(car, preferences: FinderRequest) -> Ranked:
             "location": "Location",
             "min_seats": "Seating",
         }
-        status = (
+        status = status or (
             "unknown"
             if value is None
             else "matched" if value == 1 else "unmet" if value == 0 else "partial"
         )
-        detail = explanation if value is None or value == 1 else failure
+        detail = explanation if value is None or status == "matched" else failure
         breakdown.append(
             {
                 "criterion": name,
@@ -99,6 +106,7 @@ def rank(car, preferences: FinderRequest) -> Ranked:
                 "fit_percent": None if value is None else round(value * 100, 1),
                 "status": status,
                 "explanation": detail,
+                "source": None if value is None and source == "listing" else source,
             }
         )
         if value is None:
@@ -106,7 +114,56 @@ def rank(car, preferences: FinderRequest) -> Ranked:
             return
         known_weight += weight
         earned += weight * value
-        (reasons if value == 1 else unmet).append(detail)
+        (reasons if status == "matched" else unmet).append(detail)
+
+    def categorical(field, label, wanted, actual):
+        if actual:
+            if field == "location":
+                fit, note = float(location_matches(wanted, actual)), None
+            elif same(actual, wanted):
+                fit, note = 1.0, None
+            else:
+                fit, note = COMPATIBILITY.get((field, wanted, actual), (0.0, None))
+            if fit == 1:
+                text = f"Matches your {label} preference: {wanted}" + (
+                    f" ({actual} listed; {note.lower()})" if note else ""
+                )
+            else:
+                text = f"{label.capitalize()}: {actual}; you preferred {wanted}" + (
+                    f". {note}" if note else ""
+                )
+            return factor(field, WEIGHTS[field], fit, text, text)
+        possible = (
+            reference_values(car, field, model_key) if field != "location" else None
+        )
+        name = f"{car.make} {public_label(car.model)}"
+        if possible is None:
+            return factor(
+                field, WEIGHTS[field], None, f"{label.capitalize()} is not recorded", ""
+            )
+        listed = " or ".join(sorted(map(str, possible)))
+        if wanted not in possible:
+            text = f"{label.capitalize()} not listed by the seller; every {name} is {listed}, never {wanted} (model reference)"
+            return factor(field, WEIGHTS[field], 0.0, text, text, "model_reference")
+        if len(possible) == 1:
+            text = f"{label.capitalize()} not listed by the seller; every {name} is {wanted} (model reference, {round(REFERENCE_CONFIDENCE * 100)}% credit until confirmed)"
+            return factor(
+                field, WEIGHTS[field], REFERENCE_CONFIDENCE, text, text,
+                "model_reference", "matched",
+            )
+        return factor(
+            field, WEIGHTS[field], None,
+            f"{label.capitalize()} not listed by the seller; a {name} can be {listed}",
+            "", "model_reference",
+        )
+
+    def listed_or_reference_seats():
+        if car.seats is not None:
+            return car.seats, "listing"
+        possible = reference_values(car, "seats", model_key)
+        if possible and len(possible) == 1:
+            return next(iter(possible)), "model_reference"
+        return None, "listing"
 
     budget = preferences.max_budget
     assert budget is not None
@@ -127,7 +184,7 @@ def rank(car, preferences: FinderRequest) -> Ranked:
                 (
                     model_key(getattr(car, attr)) == model_key(value)
                     if field == "models"
-                    else same(getattr(car, attr), value)
+                    else make_key(getattr(car, attr)) == make_key(value)
                 )
                 for value in wanted
             )
@@ -140,30 +197,8 @@ def rank(car, preferences: FinderRequest) -> Ranked:
             )
     for field in ["body_type", "fuel_type", "transmission", "drivetrain", "location"]:
         wanted = getattr(preferences, field)
-        if wanted is None:
-            continue
-        actual = getattr(car, field)
-        match = (
-            None
-            if not actual
-            else (
-                str(wanted).casefold() in str(actual).casefold()
-                if field == "location"
-                else same(actual, wanted)
-            )
-        )
-        label = field.replace("_", " ")
-        factor(
-            field,
-            WEIGHTS[field],
-            None if match is None else float(match),
-            (
-                f"Matches your {label} preference: {wanted}"
-                if actual
-                else f"{label.capitalize()} is not recorded"
-            ),
-            f"{label.capitalize()}: {actual}; you preferred {wanted}",
-        )
+        if wanted is not None:
+            categorical(field, field.replace("_", " "), wanted, getattr(car, field))
     if preferences.min_year is not None:
         match = car.year >= preferences.min_year
         factor(
@@ -187,19 +222,23 @@ def rank(car, preferences: FinderRequest) -> Ranked:
             f"{car.mileage_km:,} km meets your {maximum:,} km preference",
             f"{car.mileage_km:,} km exceeds your preferred {maximum:,} km",
         )
+    seats, seat_source = listed_or_reference_seats()
+    seat_credit = 1.0 if seat_source == "listing" else REFERENCE_CONFIDENCE
+    seat_note = "" if seat_source == "listing" else " (model reference; not seller-listed)"
     if preferences.min_seats is not None and "family" not in preferences.priorities:
-        seats = car.seats
         wanted = preferences.min_seats
         factor(
             "min_seats",
             WEIGHTS["min_seats"],
-            None if seats is None else float(seats >= wanted),
+            None if seats is None else (seat_credit if seats >= wanted else 0.0),
             (
-                f"{seats} listed seats meet your minimum of {wanted}"
+                f"{seats} seats meet your minimum of {wanted}{seat_note}"
                 if seats is not None
                 else "Seating capacity is not recorded"
             ),
-            f"{seats} listed seats fall below your preference for {wanted}",
+            f"{seats} seats fall below your preference for {wanted}{seat_note}",
+            seat_source,
+            "matched" if seats is not None and seats >= wanted else None,
         )
     for key, importance in preferences.priorities.items():
         weight = WEIGHTS["personal"] * importance
@@ -210,13 +249,16 @@ def rank(car, preferences: FinderRequest) -> Ranked:
         )
         if factor_name == "min_seats":
             weight += WEIGHTS["min_seats"]
-        if key == "family" and car.seats is not None:
+        if key == "family" and seats is not None:
+            wanted = max(5, preferences.min_seats or 5)
             factor(
                 factor_name,
                 weight,
-                float(car.seats >= max(5, preferences.min_seats or 5)),
-                f"{car.seats} listed seats meet your family seating preference ({max(5, preferences.min_seats or 5)}+); space and child-seat fit are not verified",
-                f"Only {car.seats} seats are listed; your family seating preference is {max(5, preferences.min_seats or 5)}+",
+                seat_credit if seats >= wanted else 0.0,
+                f"{seats} seats meet your family seating preference ({wanted}+){seat_note}; space and child-seat fit are not verified",
+                f"Only {seats} seats{seat_note}; your family seating preference is {wanted}+",
+                seat_source,
+                "matched" if seats >= wanted else None,
             )
         else:
             factor(

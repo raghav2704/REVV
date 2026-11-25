@@ -113,7 +113,7 @@ export default function WatchlistPage() {
         </h1>
 
         <p className="mt-3 text-slate-400">
-          Cars you've saved and want to keep an eye on.
+          Cars you’ve saved and want to keep an eye on.
         </p>
 
         {error && (
@@ -133,7 +133,7 @@ export default function WatchlistPage() {
               Your watchlist is empty
             </h2>
             <p className="mt-2 text-sm text-slate-400">
-              Save vehicles you're interested in to see them here.
+              Save vehicles you’re interested in to see them here.
             </p>
 
             <Link

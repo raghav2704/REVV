@@ -2,25 +2,25 @@
 import { useLayoutEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { PerspectiveCamera, Vector3 } from "three";
-import { PARKED_X, VEHICLE_SCALE } from "./sequence";
+import { PARKED_X, PLATE_HEIGHT, PLATE_WIDTH, VEHICLE_SCALE, plateLayout } from "./sequence";
 
 /** Project the near front tyre onto the same road pixel at every viewport size. */
 export default function CameraController() {
   const { camera, size, invalidate } = useThree();
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
-    const mobile = size.width < 760;
-    const scale = Math.max(size.width / 1672, size.height / 941);
-    const planeWidth = 1672 * scale, planeHeight = 941 * scale;
-    const cropX = (size.width - planeWidth) * (mobile ? 0.42 : 0.5);
+    const layout = plateLayout(size.width, size.height);
+    const planeWidth = PLATE_WIDTH * layout.scale, planeHeight = PLATE_HEIGHT * layout.scale;
+    const cropX = (size.width - planeWidth) * layout.crop;
     const cropY = (size.height - planeHeight) * 0.5;
-    const desiredWidth = planeWidth * (mobile ? 0.31 : 0.295);
-    const anchorX = cropX + planeWidth * (mobile ? 0.42 : 0.775);
-    const anchorY = cropY + planeHeight * (mobile ? 0.85 : 0.785);
+    const desiredWidth = planeWidth * layout.carWidth;
+    const anchorX = cropX + planeWidth * layout.anchor;
+    const anchorY = cropY + planeHeight * layout.anchorY;
     const target = new Vector3(PARKED_X, 0.7 * VEHICLE_SCALE, 0);
     const direction = new Vector3(-0.67, 0.13, 0.74).normalize();
     let distance = 20;
     camera.clearViewOffset();
+    // eslint-disable-next-line react-hooks/immutability -- React Three Fiber: Three.js objects are mutated imperatively by design
     camera.fov = 34;
     camera.updateProjectionMatrix();
     // Fit a fixed physical envelope, not a zoom animation. Scene stays still.

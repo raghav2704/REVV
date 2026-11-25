@@ -354,7 +354,7 @@ def test_common_model_punctuation_aliases(client, db):
     assert result["matches"][0]["score"] == 100
     assert RuleBasedPreferenceInterpreter().interpret("Mazda CX5").inferred[
         "models"
-    ] == ["CX5"]
+    ] == ["CX-5"]  # canonical spelling since scoring 2.1
 
 
 def test_after_year_is_exclusive_and_european_group_bounded():
@@ -439,6 +439,7 @@ def test_exclusions_are_hard_and_unknown_fuel_is_excluded(client, db):
     db.get(Vehicle, 1).make = "BMW"
     db.get(Vehicle, 1).fuel_type = "Diesel"
     db.get(Vehicle, 3).fuel_type = "Hybrid"
+    db.get(Vehicle, 4).model = "Unreferenced"  # no model-reference proof
     db.commit()
     response = search(client, exclude_fuels=["Diesel"]).json()
     assert [item["vehicle"]["id"] for item in response["matches"]] == [3]
@@ -529,3 +530,199 @@ def test_hide_demo_and_score_breakdown(client, db):
 )
 def test_advanced_input_validation(client, options):
     assert search(client, **options).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Scoring 2.1: model reference, compatibility, normalization, interpretation
+# ---------------------------------------------------------------------------
+
+from app.recommendations.reference import location_matches, make_key
+
+
+def unlisted(**changes):
+    return car(body_type=None, fuel_type=None, transmission=None, drivetrain=None, seats=None, **changes)
+
+
+def item(result, criterion):
+    return next(row for row in result.breakdown if row["criterion"] == criterion)
+
+
+def test_reference_match_gets_partial_credit_and_is_labelled():
+    result = rank(unlisted(make="Tesla", model="Model 3 — DEMO — NOT FOR SALE", year=2023),
+                  FinderRequest(max_budget=30000, fuel_type="Electric"))
+    row = item(result, "fuel_type")
+    assert row["source"] == "model_reference" and row["status"] == "matched"
+    assert row["fit_percent"] == 80.0
+    assert any("model reference" in reason for reason in result.reasons)
+    assert result.coverage == 100
+
+
+def test_reference_contradiction_is_confident_unmet():
+    result = rank(unlisted(make="BMW", model="X5"), FinderRequest(max_budget=30000, body_type="Sedan"))
+    row = item(result, "body_type")
+    assert row["status"] == "unmet" and row["source"] == "model_reference"
+
+
+def test_reference_with_several_possibilities_stays_unknown():
+    result = rank(unlisted(make="Toyota", model="Prius"), FinderRequest(max_budget=30000, fuel_type="Hybrid"))
+    row = item(result, "fuel_type")
+    assert row["status"] == "unknown" and "can be" in row["explanation"]
+    # ...but it can still rule out fuels no Prius has.
+    assert item(rank(unlisted(make="Toyota", model="Prius"),
+                     FinderRequest(max_budget=30000, fuel_type="Electric")), "fuel_type")["status"] == "unmet"
+
+
+def test_reference_respects_model_years_and_unknown_models():
+    old = rank(unlisted(make="Toyota", model="Supra", year=1995), FinderRequest(max_budget=30000, min_seats=4))
+    assert item(old, "min_seats")["status"] == "unknown"
+    new = rank(unlisted(make="Toyota", model="Supra", year=2023), FinderRequest(max_budget=30000, min_seats=4))
+    assert item(new, "min_seats")["status"] == "unmet"
+    other = rank(unlisted(make="Kia", model="Stinger"), FinderRequest(max_budget=30000, body_type="Sedan"))
+    assert item(other, "body_type")["status"] == "unknown" and item(other, "body_type")["source"] is None
+
+
+def test_seller_listing_beats_reference():
+    result = rank(car(make="Tesla", model="Model 3", fuel_type="Petrol"), FinderRequest(max_budget=30000, fuel_type="Electric"))
+    row = item(result, "fuel_type")
+    assert row["source"] == "listing" and row["status"] == "unmet"
+
+
+def test_reference_family_seating_uses_reduced_credit():
+    result = rank(unlisted(make="Mazda", model="CX-5"), FinderRequest(max_budget=30000, priorities={"family": 2}))
+    row = item(result, "family")
+    assert row["status"] == "matched" and row["fit_percent"] == 80.0 and "not verified" in row["explanation"]
+
+
+@pytest.mark.parametrize("wanted,actual,status", [
+    ("Automatic", "CVT", "matched"),
+    ("CVT", "Automatic", "partial"),
+    ("Manual", "CVT", "unmet"),
+])
+def test_transmission_compatibility(wanted, actual, status):
+    result = rank(car(transmission=actual), FinderRequest(max_budget=30000, transmission=wanted))
+    assert item(result, "transmission")["status"] == status
+
+
+def test_hybrid_and_drivetrain_compatibility_is_partial_not_full():
+    assert item(rank(car(fuel_type="Plug-in Hybrid"), FinderRequest(max_budget=30000, fuel_type="Hybrid")), "fuel_type")["status"] == "partial"
+    assert item(rank(car(drivetrain="4WD"), FinderRequest(max_budget=30000, drivetrain="AWD")), "drivetrain")["fit_percent"] == 50.0
+
+
+def test_make_and_location_normalization():
+    assert make_key("Mercedes Benz") == make_key("Mercedes-Benz") == make_key("merc")
+    assert make_key("VW") == make_key("Volkswagen")
+    assert location_matches("Auckland", "Takapuna, Auckland")
+    assert location_matches("Auckland", "Takapuna")
+    assert location_matches("Whangarei", "Whangārei")
+    assert not location_matches("Auckland", "Hamilton")
+    result = rank(car(make="Mercedes Benz"), FinderRequest(max_budget=30000, makes=["Mercedes-Benz"]))
+    assert item(result, "makes")["status"] == "matched"
+
+
+def test_mandatory_automatic_accepts_cvt_and_normalized_make_exclusion(client, db):
+    db.get(Vehicle, 1).transmission = "CVT"
+    db.get(Vehicle, 3).transmission = "Manual"
+    db.get(Vehicle, 3).make = "Mercedes Benz"
+    db.commit()
+    ids = {m["vehicle"]["id"] for m in search(client, transmission="Automatic", mandatory=["transmission"]).json()["matches"]}
+    assert ids == {1}
+    ids = {m["vehicle"]["id"] for m in search(client, exclude_makes=["Mercedes-Benz"]).json()["matches"]}
+    assert 3 not in ids and 1 in ids
+
+
+def test_mandatory_location_includes_known_suburbs(client, db):
+    db.get(Vehicle, 1).location = "Takapuna"
+    db.get(Vehicle, 3).location = "Hamilton"
+    db.commit()
+    ids = {m["vehicle"]["id"] for m in search(client, location="Auckland", mandatory=["location"]).json()["matches"]}
+    assert 1 in ids and 3 not in ids
+
+
+def test_response_exposes_versions_and_sources(client):
+    response = search(client, body_type="Sedan").json()
+    assert response["scoring_version"] == "2.1" and response["reference_version"]
+    assert all("source" in row for m in response["matches"] for row in m["score_breakdown"])
+
+
+R = RuleBasedPreferenceInterpreter()
+
+
+def test_negations_become_suggestions_not_filters():
+    result = R.interpret("Family SUV under $30k, no diesel and avoid BMW")
+    assert result.inferred["body_type"] == "SUV" and result.inferred["max_budget"] == 30000
+    assert "fuel_type" not in result.inferred and "makes" not in result.inferred
+    assert result.suggestions == {"exclude_fuels": ["Diesel"], "exclude_makes": ["BMW"]}
+
+
+def test_unsupported_negation_is_flagged_but_rest_still_interpreted():
+    result = R.interpret("A Toyota under $20k, not too old")
+    assert result.inferred["makes"] == ["Toyota"] and result.inferred["max_budget"] == 20000
+    assert any("not too old" in note for note in result.notes)
+
+
+@pytest.mark.parametrize("sentence,key,value", [
+    ("no older than 2018", "min_year", 2018),
+    ("newer than 2018", "min_year", 2019),
+    ("no more than 80,000 km", "max_mileage", 80000),
+    ("less than 80000 kms", "max_mileage", 79999),
+    ("around 30 grand", "max_budget", 30000),
+    ("budget 28000 for a hatch", "max_budget", 28000),
+    ("a seven seater", "min_seats", 7),
+    ("people mover", "body_type", "People Mover"),
+    ("toyota supra", "models", ["Supra"]),
+    ("lexus is350", "models", ["IS 350"]),
+    ("mazda cx5", "models", ["CX-5"]),
+])
+def test_expanded_phrases(sentence, key, value):
+    assert R.interpret(sentence).inferred[key] == value
+
+
+@pytest.mark.parametrize("sentence,absent", [
+    ("good on gas", "fuel_type"),
+    ("with android auto", "transmission"),
+    ("a mini suv", "makes"),
+    ("2019 corolla", "max_budget"),
+    ("under 50k km", "max_budget"),
+])
+def test_false_positive_guards(sentence, absent):
+    assert absent not in R.interpret(sentence).inferred
+
+
+def test_unsupported_concepts_and_multiple_locations_are_reported():
+    result = R.interpret("Red car with a sunroof in Wellington or Hamilton")
+    assert {u["concept"] for u in result.unsupported} == {"colour", "equipment"}
+    assert "location" not in result.inferred
+    assert any("Several locations" in note for note in result.notes)
+
+
+def test_evidence_explains_each_inference():
+    result = R.interpret("$35k automatic SUV")
+    assert {(e["field"], e["phrase"]) for e in result.evidence} >= {("transmission", "automatic"), ("body_type", "suv")}
+
+
+def test_interpret_endpoint_previews_without_database(client, monkeypatch):
+    from app.routes import recommendations as route
+    monkeypatch.setattr(route, "SessionLocal", None)
+    response = client.post("/api/v1/recommendations/interpret", headers=headers(), json={"text": "no diesel, SUV under $30k"})
+    data = response.json()
+    assert response.status_code == 200 and data["interpreted"]["body_type"] == "SUV"
+    assert data["suggestions"] == {"exclude_fuels": ["Diesel"]}
+    assert client.post("/api/v1/recommendations/interpret", headers=headers(), json={"text": "x" * 1001}).status_code == 422
+    assert client.post("/api/v1/recommendations/interpret", headers=headers(), json={"text": "a", "extra": 1}).status_code == 422
+
+
+def test_interpret_endpoint_rejects_foreign_origin(client):
+    response = client.post("/api/v1/recommendations/interpret",
+                           headers={**headers(), "Origin": "https://evil.example"}, json={"text": "SUV"})
+    assert response.status_code == 403
+
+
+def test_fuel_exclusion_admits_unlisted_fuel_only_with_reference_proof(client, db):
+    db.get(Vehicle, 1).model = "Prius"  # every Prius: Hybrid or Plug-in Hybrid
+    db.get(Vehicle, 3).model = "RAV4"  # fuel varies; no reference proof
+    db.get(Vehicle, 4).model = "Unreferenced"
+    db.commit()
+    ids = {m["vehicle"]["id"] for m in search(client, exclude_fuels=["Diesel"]).json()["matches"]}
+    assert ids == {1}
+    ids = {m["vehicle"]["id"] for m in search(client, exclude_fuels=["Plug-in Hybrid"]).json()["matches"]}
+    assert ids == set()

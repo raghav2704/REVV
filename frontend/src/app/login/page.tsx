@@ -68,6 +68,7 @@ export default function LoginPage() {
 
 
       // Use a full navigation rather than client-side routing.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after an auth change deliberately clears all client state from the previous session
       window.location.assign("/");
     } catch (err) {
 

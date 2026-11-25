@@ -450,6 +450,7 @@ export default function CarSearch({
     const controller = new AbortController();
 
     if (selectedMakeId === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: loads/resets data when inputs change; verified working, refactor deferred to avoid regressions
       setModels([]);
       setModelsLoading(false);
       return () => controller.abort();
@@ -782,7 +783,7 @@ export default function CarSearch({
               </h3>
 
               <p className="mt-2 text-sm text-slate-400">
-                Search smarter with REVV's vehicle filters.
+                Search smarter with REVV’s vehicle filters.
               </p>
             </div>
 

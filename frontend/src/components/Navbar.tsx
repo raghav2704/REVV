@@ -23,6 +23,7 @@ export default function Navbar() {
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -94,6 +95,7 @@ export default function Navbar() {
       }
 
       setUser(null);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after an auth change deliberately clears all client state from the previous session
       window.location.assign("/login");
     } catch {
       setError("Unable to log out. Please try again.");
@@ -103,7 +105,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#090d14] text-white">
-      <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+      <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 px-5 py-3 sm:px-6 md:py-4">
         {/* REVV LOGO */}
 
         <Link
@@ -113,9 +115,34 @@ export default function Navbar() {
           REV<span className="text-blue-500">V</span>
         </Link>
 
+        {/* MOBILE MENU TOGGLE */}
+
+        <button
+          type="button"
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 md:hidden"
+          aria-expanded={menuOpen}
+          aria-controls="revv-nav-links"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            {menuOpen ? (
+              <path d="M5 5l10 10M15 5L5 15" />
+            ) : (
+              <path d="M3 6h14M3 10h14M3 14h14" />
+            )}
+          </svg>
+        </button>
+
         {/* NAVIGATION */}
 
-        <div className="flex flex-wrap items-center gap-4 text-sm font-medium sm:gap-6">
+        <div
+          id="revv-nav-links"
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest("a")) setMenuOpen(false);
+          }}
+          className={`${menuOpen ? "flex" : "hidden"} w-full flex-col items-start gap-4 border-t border-white/10 py-4 text-sm font-medium md:flex md:w-auto md:flex-row md:flex-wrap md:items-center md:gap-6 md:border-0 md:py-0`}
+        >
           <Link
             href="/#explore"
             className="transition hover:text-blue-400"

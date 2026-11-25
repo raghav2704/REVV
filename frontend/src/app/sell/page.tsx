@@ -37,7 +37,7 @@ export default function SellPage() {
 
           <p className="mt-6 max-w-xl text-lg leading-8 text-slate-300">
             Create a vehicle listing in just a few
-            steps. Enter your car's details and
+            steps. Enter your car’s details and
             preview it on REVV.
           </p>
         </div>

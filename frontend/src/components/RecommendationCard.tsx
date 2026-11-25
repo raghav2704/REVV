@@ -20,6 +20,7 @@ export type RecommendationMatch = {
     status: "matched" | "partial" | "unmet" | "unknown";
     explanation: string;
     score_points: number;
+    source?: "listing" | "model_reference" | null;
   }[];
   evidence_coverage: number;
   reasons: string[];
@@ -156,8 +157,10 @@ export default function RecommendationCard({
           <p className="mt-3 text-[10px] leading-5 text-slate-400">
             Supported fit includes all your weighted criteria. Unknown
             information earns no match points, but is not a negative judgement
-            about the car. Fit on recorded criteria:{" "}
-            {match.known_fit ?? match.score}%.
+            about the car. Details the seller didn’t list may come from REVV’s
+            model reference (facts true of every version of that model); a
+            reference match earns 80% credit until the seller confirms it. Fit
+            on recorded criteria: {match.known_fit ?? match.score}%.
           </p>
           <div className="mt-3 space-y-3">
             {(match.score_breakdown ?? []).map((item) => (
@@ -165,6 +168,14 @@ export default function RecommendationCard({
                 <div className="flex justify-between gap-2 text-[10px]">
                   <span className="font-semibold text-slate-200">
                     {item.label}
+                    {item.source === "model_reference" && (
+                      <span
+                        className="ml-1.5 rounded border border-violet-300/30 px-1 py-px text-[9px] font-medium text-violet-200"
+                        title="Seller didn’t list this; taken from REVV’s model reference"
+                      >
+                        model reference
+                      </span>
+                    )}
                   </span>
                   <span className="text-slate-400">
                     {item.weight_share_percent}% weight ·{" "}
@@ -178,7 +189,7 @@ export default function RecommendationCard({
                   aria-hidden="true"
                 >
                   <div
-                    className={`h-full rounded-full ${item.status === "unknown" ? "bg-slate-500" : item.status === "unmet" ? "bg-amber-400" : "bg-blue-400"}`}
+                    className={`h-full rounded-full ${item.status === "unknown" ? "bg-slate-500" : item.status === "unmet" ? "bg-amber-400" : item.status === "partial" ? "bg-sky-300" : item.source === "model_reference" ? "bg-violet-400" : "bg-blue-400"}`}
                     style={{ width: `${item.fit_percent ?? 0}%` }}
                   />
                 </div>

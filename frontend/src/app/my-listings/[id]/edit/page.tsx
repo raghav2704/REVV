@@ -627,7 +627,7 @@ export default function EditVehiclePage() {
             </h2>
 
             <p className="mt-2 text-sm text-slate-400">
-              Update your vehicle's information and asking price.
+              Update your vehicle’s information and asking price.
             </p>
           </div>
 

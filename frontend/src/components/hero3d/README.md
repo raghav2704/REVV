@@ -26,3 +26,13 @@ Reduced motion, Still view, WebGL failure and loading timeout use the static
 reference composition. The marketplace and data are unchanged.
 
 Full model/source/legal credits: public/hero3d/ATTRIBUTION.txt.
+
+## Composition at every aspect ratio (25 Nov 2026)
+
+`plateLayout()` in `sequence.ts` is the single source of truth for how the plate is cropped.
+`CameraController`, `AucklandBackdrop` and the CSS fallback/still (`--revv-plate-x`,
+`--revv-still-x`, set by `Revv3DHero`) all use it. The crop slides from 50% (wide) or 42%
+(portrait) only as far as needed to keep the parked car's measured envelope on screen.
+Portrait composition is used below 760px wide *or* when the window is taller than wide.
+Previously 1024×768 clipped the car by 94px, 800×896 by 307px and 768×1024 (iPad portrait)
+by 424px. Windows ≥1.78:1 are unchanged.
