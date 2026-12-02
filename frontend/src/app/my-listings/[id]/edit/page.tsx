@@ -682,6 +682,7 @@ export default function EditVehiclePage() {
 
           <div className="mt-8">
             <VehicleSpecificationsFields
+              keySpecs="recommended"
               value={specifications}
               onChange={(next) => {
                 setSpecifications(next);

@@ -150,3 +150,170 @@ body type, fuel, transmission, drivetrain or seat data. Those criteria were ther
   the sell flow (not done: it changes the listing workflow).
 - `condition` and `vehicle_origin` (e.g. "NZ New") are stored but not yet finder criteria.
 - Interpretation is still a curated phrase list, not general language understanding.
+
+---
+
+# Update — AI, site redesign and hero polish (25 November 2026, third pass)
+
+## Smarter free interpretation
+- Spelling correction for makes/models (e.g. "toyta corola", "volkswagon", "porshe"): 4+ letters,
+  same first letter, similarity ≥ 0.8, a guard list of real words ("audio", "model"...). Corrections
+  are labelled in the evidence and a note asks the user to check. No spurious corrections were found
+  across six realistic paragraphs of ordinary English.
+- Synonyms: crossover/soft roader → SUV, people carrier → People Mover, battery electric,
+  self-charging hybrid, tiptronic/DCT/DSG → Automatic.
+- One-tap refine on results: Cheaper (−15% budget), Newer (+1 year), Lower km (−25%), Wider search
+  (near matches, all filters soft). "More like this" on each card matches body, fuel and transmission
+  up to +15% price. Every refine updates the visible controls so the change can be seen and undone.
+
+## Optional Claude interpreter (off by default)
+- `REVV_AI_PROVIDER=claude` enables `ClaudePreferenceInterpreter` (model `claude-opus-5-5`, effort
+  `low`, structured outputs via `messages.parse`). Claude only reads the description into the same
+  bounded filter fields; the deterministic engine still ranks and explains.
+- Only the description text is sent. Output is re-validated: makes must be in REVV's list, numbers
+  are bounded, exclusions become *suggestions*, evidence phrases must appear in the text.
+- Every failure (SDK missing, no key, rate limit, network, API error, refusal, bad output) falls back to
+  the free rules with a visible note. `provider` in the response says which interpreter ran.
+- The SDK is optional: `pip install -r backend/requirements-ai.txt`. No live API call was made during
+  development; tests use a fake client and a stubbed SDK module.
+- Server-side refusal fallbacks are not used; a refusal falls back to the rules engine instead.
+
+## Site-wide redesign
+- Geist / Geist Mono self-hosted via `next/font` (browsers never contact Google); one midnight theme
+  with design tokens and shared classes (`revv-card`, `revv-glass`, `revv-btn-primary`,
+  `revv-demo-badge`, `revv-gradient-text`) in `globals.css`. Reduced motion is respected.
+- Glass navbar with an active Smart Car Finder pill; new footer; homepage marketplace converted from a
+  light section to the dark theme; new Smart Car Finder feature section; line icons replace emoji.
+- Listing cards and the detail page show demo listings with a prominent amber
+  "DEMO — NOT FOR SALE" badge (and an asking-price panel note) instead of title text.
+- Finder results show animated score rings (same "supported fit" number).
+
+## Hero animation
+- Measured baseline: 60 fps (median 16.7 ms, p95 17.4 ms) but progress jumped up to 7% of the
+  sequence in one frame under wheel scrolling → `scrub: 0.6` smoothing.
+- Canvas DPR raised from 1 to up to 1.75 for sharp edges on HiDPI screens (still render-on-demand).
+- Paint: full clearcoat (roughness 0.035) over a metallic base, stronger environment reflections;
+  glass slightly glossier. REVV now fades in while the car brakes (24–40%) and out as it leaves (66–78%).
+- Not yet measured after the change: the app window was hidden/paused, so frame timings were invalid.
+
+---
+
+# Update — marketplace features (25 November 2026, fourth pass)
+
+## New features
+- **Opening screen:** the hero shows "Find your next drive." with Explore cars / Smart Car Finder at
+  scroll 0. It fully fades out (18–28%) before REVV fades in (30–42%), so text never overlaps.
+- **One-request homepage:** `GET /api/v1/cars` embeds each active listing's photos (one extra
+  bounded query). The homepage no longer requests `/images` per car; the grid shows 12 at a time.
+- **Key specs to publish:** creating an *active* listing requires body type, fuel type and
+  transmission (drafts don't). Edits to older incomplete listings still work; publishing a draft or
+  clearing one of these fields from a published listing is refused with a clear message.
+- **Similar cars:** `GET /api/v1/recommendations/similar/{id}` (public, read-only, bounded) uses the
+  same scoring seeded from the car's price band (60–120%), model (strong), make (light), body, fuel,
+  transmission and year (−3). Shown on vehicle pages.
+- **Shareable finder links:** structured filters are mirrored into the URL and restored on load,
+  including auto-running the search. The free-text description is never put in the URL.
+- **Saved searches:** signed-in users save a finder search (structured filters only); the Saved
+  searches page shows the number of new active listings meeting its hard limits since last opened.
+  Private to the owner, 20 per user, rate limited. Email alerts are not implemented.
+- **Repayment estimate:** arithmetic only; the buyer enters their own rate; labelled "Estimate only …
+  not a finance offer or financial advice". Hidden on demo listings.
+- **Report this listing:** signed-in users (not the owner), one open report per listing, reasons
+  from a fixed list. Admin dashboard queue (reporter identity not shown) with Reviewed / Dismiss.
+
+## Database changes (local revv_db)
+- `migrations/007_listing_reports.sql` and `migrations/008_saved_searches.sql`: new tables only; no
+  existing rows changed. Full backups were taken immediately before each:
+  `~/REVV-backups/revv_db_before_007_*.dump`, `~/REVV-backups/revv_db_before_008_*.dump`
+  (restore with `pg_restore`).
+
+## Validation
+- Backend: 206 tests pass (`python tests/run_security.py`, temporary tables only).
+- ESLint 0 errors / 0 warnings, TypeScript and production build pass.
+- Browser: opening screen, one-request homepage, detail page (similar cars, repayment maths:
+  $35,000 at 10% over 5 years = $743.65/month), signed-out report and save flows, shared links.
+
+# Update — conversational follow-ups and result insights (27 November 2026, fifth pass)
+
+## Tell REVV what to change
+After results appear, buyers can type a change in plain language: “cheaper”, “newer, lower km”,
+“SUV in Auckland”, “no BMW and no diesel”, “also Audi”, “anywhere”, “a bit over budget is fine”,
+“sportier”, “start over”. `POST /api/v1/recommendations/follow-up` (`app/recommendations/followup.py`)
+applies it to the current search and returns every change in plain language. The UI applies those
+changes to the visible filters, re-runs the search and offers **Undo** to restore the previous search exactly.
+
+- Relative requests resolve against the current search, or the cars shown when the field is unset:
+  cheaper = budget −15%, more budget = +20%, newer = one year above the current filter or the median
+  shown, lower km = 25% below. An explicit amount (“under $28k”) always wins. “Cheaper to run” is a
+  running-cost priority, not a price change.
+- In a follow-up, negations are direct instructions: “no diesel” is applied as an exclusion (shown as
+  a change, undoable), and an excluded make you then ask for is un-excluded.
+- A new make replaces the current makes unless the request is additive (“also”, “or”, “as well”).
+- The original description is folded into the filters first, so “anywhere” beats an earlier “in
+  Auckland”; the description box is then cleared because the filters now hold it.
+- Unsupported requests (sunroof, colour …) change nothing and say why. Rule-based, free, no database access.
+
+## REVV’s read on these results
+Each search response now has `insights` (`app/recommendations/insights.py`): a headline, factual
+picks shown as card badges (Top match, Lowest price, Newest, Lowest km; skipped on ties), and up to two
+trade-off sentences comparing the first result with the next two, e.g. “Compared with the 2017 Toyota
+Prius, the 2022 Toyota Corolla is 5 years newer, but costs $5,990 more and has 12,500 more km.”
+When results tie, the headline says so instead of naming an arbitrary winner, and when they all miss a
+preference it says none meets every preference. Insights use only price, year, kilometres and fit score.
+
+## Validation
+- Backend: 232 tests pass (26 new in `tests/test_finder_followup.py`).
+- ESLint 0 errors / 0 warnings.
+- Browser (desktop and 375 px mobile): “cheaper, SUV, no diesel” lowered $45,000 to $38,000, set SUV,
+  excluded diesel, re-ran the search and updated the share URL; Undo restored the $45,000 search.
+
+# Update — REVV AI car advisor (28 November 2026, sixth pass)
+
+## What it is
+A chat at the top of `/ai-car-finder` (`CarAdvisor.tsx`). Buyers describe their life ("family of five,
+mostly motorway, ~$35k, nothing European") and get a short answer plus up to four listing cards, all from
+live REVV listings. "Open this search in the Smart Car Finder" carries the advisor's filters into the finder.
+
+## How it works (`backend/app/ai/`, `app/routes/advisor.py`)
+- **Claude (`claude-opus-5-5`, effort `medium`)** runs a capped tool loop inside the request with three
+  REVV tools: `search_listings` (the finder's own engine via `find_matches`), `get_listing` (public fields;
+  the seller description wrapped as untrusted text) and `recommend_listings` (which cards to show). It can
+  only open or recommend listings its own searches returned in that conversation, so it can't invent cars.
+- **Grounding and safety:** strict tool schemas, server-side validation of every tool input, a frozen
+  system prompt (NZ English, honest trade-offs, demo listings always disclosed, no personalised finance
+  advice, prompt-injection rules), server-side refusal fallbacks (`fallbacks: "default"`), prompt caching.
+- **Conversations are stored server-side** (`advisor_conversations`, migration 009), append-only as
+  Claude's preserved thinking requires, so clients can't forge earlier turns. Signed-in users' chats are
+  private to them; chats expire after 24 h; 30 turns max; `DELETE /api/v1/advisor/{id}` forgets one;
+  `GET /api/v1/advisor/{id}` restores the visible chat after a reload.
+- **Always answers:** with AI off, over the daily cap, or on any provider error, the rule-based advisor
+  (interpreter + follow-ups + insights) answers that message and the stored transcript is left intact.
+- **Cost control:** `ai_usage_daily` records tokens and estimated cost per call; `REVV_AI_DAILY_BUDGET_USD`
+  (default $5) is a hard daily cap across all workers. Logs hold token counts and request ids, never text.
+- **Rate limits:** 20 messages/min per IP, 60/hour per signed-in user.
+
+## Turning it on
+In `backend/.env` (git-ignored): `REVV_AI_PROVIDER=claude` and `ANTHROPIC_API_KEY=...`, then restart the
+backend. Optional: `REVV_AI_MODEL`, `REVV_AI_EFFORT`, `REVV_AI_TIMEOUT_SECONDS`, `REVV_AI_MAX_ROUNDS`,
+`REVV_AI_DAILY_BUDGET_USD` (see `.env.example`). Install `requirements-ai.txt` in the deployment image.
+
+## Deployment checklist
+- Apply `migrations/009_ai_advisor.sql` (after a backup).
+- Set the key as a secret in the host's secret store, not in the image.
+- Set a daily budget and a spend limit in the Anthropic Console as a second guard.
+- Multi-host: move the SQLite rate limiter to a shared store (Redis/gateway), as already noted in `security.py`.
+- Seller price guidance (photos) can reuse `app/ai/` (client, cap, accounting) as its own feature.
+
+## Demo inventory
+15 more fictional listings (ids 23–37) were added on the local database only, by a dedicated fictional
+seller ("REVV Demo Seller 2 — NOT FOR SALE", @example.com; local credentials in the git-ignored
+`backend/.env.demo-seller`), through the same API endpoints as the Sell form, after a backup
+(`~/REVV-backups/revv_db_before_demo_cars_*.dump`). They fill gaps: cars under $15k, utes, 7–8 seaters,
+wagons, EVs, a plug-in hybrid and a convertible. All are labelled DEMO — NOT FOR SALE; none has photos.
+
+## Validation
+- Backend: 255 tests pass, including 23 advisor tests with a scripted fake Claude (tool loop, request
+  shape, grounding, refusal, round limit, provider errors, spend cap, append-only transcript, privacy,
+  expiry, input validation, origin check).
+- Frontend ESLint 0/0, TypeScript clean. Browser: advisor chat, cards and finder link; demo detail pages.
+- Not yet verified: live Claude replies (needs the API key in `backend/.env`).

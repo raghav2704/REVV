@@ -11,6 +11,8 @@ from app.models import Vehicle, VehicleImage
 from app.security import auth_rate_limit
 from app.recommendations.schemas import FinderRequest
 from app.recommendations.interpreter import get_interpreter
+from app.recommendations.followup import apply_follow_up
+from app.recommendations.insights import summarise
 from app.recommendations.reference import (
     COMPATIBLE_FOR_MANDATORY,
     REGION_OF,
@@ -141,28 +143,71 @@ def interpret_text(payload: InterpretRequest, request: Request):
             503,
             "Only the free rules provider is available. No external AI service was called.",
         ) from None
-    return {"provider": "rules", "notes": interpretation.notes, **interpretation_payload(interpretation)}
+    return {"provider": interpretation.provider, "notes": interpretation.notes, **interpretation_payload(interpretation)}
 
 
-@router.post("/cars")
-def recommend_cars(
-    payload: FinderRequest, request: Request, db: Session = Depends(get_db)
-):
-    auth_rate_limit(request, "car_finder_ip", 30, 60)
+class FollowUpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=300)
+    current: FinderRequest
+    shown_years: list[int] = Field(default_factory=list, max_length=40)
+    shown_mileages: list[int] = Field(default_factory=list, max_length=40)
+
+    @field_validator("text")
+    @classmethod
+    def safe_text(cls, value):
+        if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
+            raise ValueError("Unsupported control character")
+        return value.strip()
+
+    @field_validator("shown_years", "shown_mileages")
+    @classmethod
+    def plausible(cls, values):
+        if any(value < 0 or value > 2_000_000 for value in values):
+            raise ValueError("Out of range")
+        return values
+
+
+@router.post("/follow-up")
+def follow_up(payload: FollowUpRequest, request: Request):
+    """Apply a conversational change ("cheaper, no diesel") to the current search.
+
+    Returns the updated preferences and a plain-language list of every change, so
+    the client can show and undo them. Rule-based, no database access, nothing stored.
+    """
+    auth_rate_limit(request, "car_finder_followup_ip", 60, 60)
     try:
-        preferences, interpretation, notes = interpret_request(payload)
-        inferred = interpretation.inferred
+        # Fold the original description into the filters first, so the follow-up
+        # is applied to what the search actually used ("anywhere" then wins over
+        # an "in Auckland" in the description). The client clears the description.
+        current = payload.current
+        if current.text:
+            current, _, _ = interpret_request(current)
+        outcome = apply_follow_up(
+            current, payload.text, payload.shown_years, payload.shown_mileages
+        )
     except ValidationError:
         raise HTTPException(
             422,
-            "The interpreted preferences are outside the supported limits. Adjust the text or use the filters.",
+            "That change would make the search invalid (for example a minimum above the maximum). Try wording it differently or use the filters.",
         ) from None
     except ValueError:
         raise HTTPException(
             503,
             "Only the free rules provider is available. No external AI service was called.",
         ) from None
-    assert preferences.max_budget is not None
+    return {
+        "provider": "rules",
+        "understood": bool(outcome.changes),
+        "changes": outcome.changes,
+        "preferences": outcome.preferences,
+        "unsupported": outcome.unsupported,
+        "notes": outcome.notes,
+    }
+
+
+def eligible_query(preferences: FinderRequest):
+    """Hard eligibility shared by the finder and saved searches (no scoring)."""
     ceiling = (
         preferences.max_budget
         * (110 if preferences.include_near_matches else 100)
@@ -232,6 +277,24 @@ def recommend_cars(
             query = query.where(
                 func.lower(getattr(Vehicle, field)).in_([v.casefold() for v in accepted])
             )
+    return query
+
+
+def passes_fuel_exclusion(car, preferences: FinderRequest):
+    """Unlisted fuel passes a hard exclusion only with model-reference proof."""
+    if not preferences.exclude_fuels or car.fuel_type is not None:
+        return True
+    possible = reference_values(car, "fuel_type", model_key)
+    return possible is not None and not possible & set(preferences.exclude_fuels)
+
+
+def find_matches(db: Session, preferences: FinderRequest):
+    """Rank active listings for validated preferences. Shared by the finder and the AI advisor.
+
+    Returns (best, near, ranked, truncated, candidates_considered, serialize).
+    """
+    assert preferences.max_budget is not None
+    query = eligible_query(preferences)
     db.execute(text("SET LOCAL statement_timeout = '2000ms'"))
     cars = bounded_rows(
         db,
@@ -240,18 +303,7 @@ def recommend_cars(
         ).limit(CANDIDATE_LIMIT + 1),
     )
     truncated = len(cars) > CANDIDATE_LIMIT
-    if preferences.exclude_fuels:
-        excluded = set(preferences.exclude_fuels)
-        cars = [
-            car
-            for car in cars
-            if car.fuel_type is not None
-            or (
-                (possible := reference_values(car, "fuel_type", model_key))
-                is not None
-                and not possible & excluded
-            )
-        ]
+    cars = [car for car in cars if passes_fuel_exclusion(car, preferences)]
     ranked = [rank(car, preferences) for car in cars[:CANDIDATE_LIMIT]]
     best = sorted(
         (item for item in ranked if not item.over_budget),
@@ -328,19 +380,43 @@ def recommend_cars(
             "all_preferences_satisfied": not (item.unmet or item.unknown),
         }
 
+    return best, near, ranked, truncated, min(len(cars), CANDIDATE_LIMIT), serialize
+
+
+@router.post("/cars")
+def recommend_cars(
+    payload: FinderRequest, request: Request, db: Session = Depends(get_db)
+):
+    auth_rate_limit(request, "car_finder_ip", 30, 60)
+    try:
+        preferences, interpretation, notes = interpret_request(payload)
+        inferred = interpretation.inferred
+    except ValidationError:
+        raise HTTPException(
+            422,
+            "The interpreted preferences are outside the supported limits. Adjust the text or use the filters.",
+        ) from None
+    except ValueError:
+        raise HTTPException(
+            503,
+            "Only the free rules provider is available. No external AI service was called.",
+        ) from None
+    assert preferences.max_budget is not None
+    best, near, ranked, truncated, considered, serialize = find_matches(db, preferences)
     if truncated:
         notes.append(
             "Ranking is limited to the 2,000 eligible listings closest to the budget. Narrow your mandatory filters for more specific results."
         )
     return {
-        "provider": "rules",
+        "provider": interpretation.provider,
         "scoring_version": SCORING_VERSION,
         "reference_version": REFERENCE_VERSION,
         "preferences": preferences.model_dump(exclude={"text"}),
         **interpretation_payload(interpretation),
         "notes": notes,
         "candidate_limit_reached": truncated,
-        "candidates_considered": min(len(cars), CANDIDATE_LIMIT),
+        "candidates_considered": considered,
+        "insights": summarise(best, preferences),
         "matches": [serialize(item) for item in best],
         "near_matches": [serialize(item) for item in near],
         "relaxation_options": (
@@ -385,4 +461,78 @@ def recommend_cars(
             if best
             else "No active REVV listings meet these hard requirements. Try a different budget or relax a mandatory filter."
         ),
+    }
+
+
+SIMILAR_LIMIT = 200
+
+
+@router.get("/similar/{car_id}")
+def similar_cars(car_id: int, db: Session = Depends(get_db), limit: int = 4):
+    """Active listings closest to one car, using the same transparent scoring.
+
+    Public and read-only, like the listing pages themselves. Bounded candidate pool.
+    """
+    limit = max(1, min(limit, 8))
+    car = db.get(Vehicle, car_id)
+    if car is None or car.listing_status != "active":
+        raise HTTPException(404, "Vehicle not found")
+    preferences = FinderRequest(
+        max_budget=max(1000, round(car.price_nzd * 1.2)),
+        min_budget=round(car.price_nzd * 0.6),
+        body_type=car.body_type,
+        fuel_type=car.fuel_type,
+        transmission=car.transmission,
+        min_year=car.year - 3,
+        # The same model is the strongest "similar" signal; same make is a light one.
+        makes=[car.make],
+        models=[public_label(car.model)],
+        criterion_importance={"models": 3, "makes": 1},
+    )
+    db.execute(text("SET LOCAL statement_timeout = '2000ms'"))
+    candidates = bounded_rows(
+        db,
+        select(Vehicle)
+        .where(
+            Vehicle.listing_status == "active",
+            Vehicle.id != car.id,
+            Vehicle.price_nzd.between(preferences.min_budget, preferences.max_budget),
+        )
+        .order_by(func.abs(Vehicle.price_nzd - car.price_nzd), Vehicle.id)
+        .limit(SIMILAR_LIMIT),
+    )
+    ranked = sorted((rank(c, preferences) for c in candidates), key=sort_key)[:limit]
+    ids = [item.car.id for item in ranked]
+    covers = {}
+    if ids:
+        for photo in bounded_rows(
+            db,
+            select(VehicleImage)
+            .where(VehicleImage.vehicle_id.in_(ids))
+            .order_by(VehicleImage.is_cover.desc(), VehicleImage.position, VehicleImage.id)
+            .limit(len(ids) * 10),
+        ):
+            if photo.vehicle_id not in covers and re.fullmatch(r"[0-9a-f]{32}\.jpg", photo.filename):
+                covers[photo.vehicle_id] = f"/uploads/vehicles/{photo.filename}"
+    return {
+        "vehicle_id": car.id,
+        "basis": {key: value for key, value in {
+            "price_band": [preferences.min_budget, preferences.max_budget],
+            "body_type": car.body_type, "fuel_type": car.fuel_type,
+            "transmission": car.transmission, "min_year": preferences.min_year,
+        }.items() if value is not None},
+        "similar": [
+            {
+                "id": item.car.id,
+                "title": f"{item.car.year} {item.car.make} {public_label(item.car.model)}",
+                "price_nzd": item.car.price_nzd,
+                "mileage_km": item.car.mileage_km,
+                "location": item.car.location,
+                "is_demo": demo_listing(item.car),
+                "score": item.score,
+                "photo_url": covers.get(item.car.id),
+                "listing_url": f"/cars/{item.car.id}",
+            }
+            for item in ranked
+        ],
     }

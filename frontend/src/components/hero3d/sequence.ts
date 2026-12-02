@@ -17,7 +17,10 @@ export function vehicleX(p: number) {
   const t = clamp((p - 0.65) / 0.25);
   return PARKED_X - 38 * t * t * t;
 }
-export const logoVisibility = (p: number) => smooth(0.32, 0.46, p) * (1 - smooth(0.67, 0.79, p));
+// The opening headline leaves completely before REVV arrives (no overlapping
+// text). REVV arrives while the car brakes into place and leaves as it pulls away.
+export const introVisibility = (p: number) => 1 - smooth(0.18, 0.28, p);
+export const logoVisibility = (p: number) => smooth(0.3, 0.42, p) * (1 - smooth(0.66, 0.78, p));
 export const CHAPTERS = ["The city", "The arrival", "Your next drive", "The open road", "Discover"];
 export function chapter(p: number) {
   return p < 0.2 ? 0 : p < 0.45 ? 1 : p < 0.65 ? 2 : p < 0.9 ? 3 : 4;
@@ -63,5 +66,7 @@ export function plateLayout(width: number, height: number) {
       anchor - (portrait ? 0.14 : 0.135), anchor + (portrait ? 0.185 : 0.175)),
     // The static still has a car baked in at 64.6%–90.6% of its width.
     stillCrop: cropFactor(width, plate, portrait ? 0.42 : 0.5, 0.646, 0.906),
+    // The pre-rendered video's parked car (desktop anchor 0.775) spans 64.9%–94.4%.
+    videoCrop: cropFactor(width, plate, portrait ? 0.42 : 0.5, 0.645, 0.95),
   };
 }

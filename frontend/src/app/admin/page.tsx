@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import AdminReports from "@/components/AdminReports";
 import { useCallback, useEffect, useState } from "react";
 
 const API = "";
@@ -194,7 +195,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9] text-zinc-900">
+    <main className="min-h-screen text-white">
       <section className="bg-[#0b1321] px-6 py-16 text-white">
         <div className="mx-auto max-w-7xl">
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-blue-400">
@@ -230,8 +231,8 @@ export default function AdminPage() {
 
       <section className="mx-auto max-w-7xl px-6 py-12">
         <div className="grid gap-5 md:grid-cols-3">
-          <div className="rounded-2xl border bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-zinc-500">
+          <div className="revv-card rounded-2xl p-6">
+            <p className="text-sm font-medium text-slate-400">
               Total Listings
             </p>
 
@@ -240,18 +241,18 @@ export default function AdminPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-zinc-500">
+          <div className="revv-card rounded-2xl p-6">
+            <p className="text-sm font-medium text-slate-400">
               Total Asking Value
             </p>
 
-            <p className="mt-3 text-3xl font-black text-blue-600">
+            <p className="mt-3 text-3xl font-black text-blue-300">
               {currency(inventoryValue)}
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-zinc-500">
+          <div className="revv-card rounded-2xl p-6">
+            <p className="text-sm font-medium text-slate-400">
               Seller-Owned Listings
             </p>
 
@@ -259,11 +260,13 @@ export default function AdminPage() {
               {ownedCars}
             </p>
 
-            <p className="mt-2 text-xs text-zinc-500">
+            <p className="mt-2 text-xs text-slate-400">
               {cars.length - ownedCars} unassigned demo listings
             </p>
           </div>
         </div>
+
+        <AdminReports />
 
         <div className="mt-12 flex items-center justify-between gap-4">
           <div>
@@ -271,7 +274,7 @@ export default function AdminPage() {
               All Vehicle Listings
             </h2>
 
-            <p className="mt-2 text-sm text-zinc-500">
+            <p className="mt-2 text-sm text-slate-400">
               Administrator management view
             </p>
           </div>
@@ -281,7 +284,7 @@ export default function AdminPage() {
               setLoading(true);
               void load();
             }}
-            className="rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold"
+            className="revv-glass rounded-lg px-5 py-2.5 text-sm font-semibold"
           >
             Refresh
           </button>
@@ -290,13 +293,13 @@ export default function AdminPage() {
         {error && (
           <p
             role="alert"
-            className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700"
+            className="mt-6 rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-red-200"
           >
             {error}
           </p>
         )}
 
-        <div className="mt-7 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+        <div className="mt-7 revv-card overflow-hidden rounded-2xl">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
               <thead className="bg-[#0b1321] text-white">
@@ -309,9 +312,9 @@ export default function AdminPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-white/5">
                 {cars.map((car) => (
-                  <tr key={car.id} className="hover:bg-zinc-50">
+                  <tr key={car.id} className="hover:bg-white/[0.03]">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-4">
                         {car.cover ? (
@@ -322,7 +325,7 @@ export default function AdminPage() {
                             className="h-16 w-24 rounded-lg object-cover"
                           />
                         ) : (
-                          <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-zinc-100 text-xs text-zinc-400">
+                          <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-white/5 text-xs text-slate-500">
                             No Photo
                           </div>
                         )}
@@ -331,14 +334,14 @@ export default function AdminPage() {
                           <p className="font-bold">
                             {car.year} {car.make} {car.model}
                           </p>
-                          <p className="mt-1 text-xs text-zinc-500">
+                          <p className="mt-1 text-xs text-slate-400">
                             ID #{car.id}
                           </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="px-5 py-4 font-bold text-blue-600">
+                    <td className="px-5 py-4 font-bold text-blue-300">
                       {currency(car.price_nzd)}
                     </td>
 
@@ -356,7 +359,7 @@ export default function AdminPage() {
                       <div className="flex flex-wrap gap-2">
                         <Link
                           href={`/cars/${car.id}`}
-                          className="rounded-lg border px-3 py-2 font-semibold"
+                          className="rounded-lg border border-white/15 px-3 py-2 font-semibold"
                         >
                           View
                         </Link>
@@ -371,7 +374,7 @@ export default function AdminPage() {
                         <button
                           onClick={() => void deleteListing(car)}
                           disabled={deleting !== null}
-                          className="rounded-lg border border-red-200 px-3 py-2 font-semibold text-red-600 disabled:opacity-50"
+                          className="rounded-lg border border-red-400/30 px-3 py-2 font-semibold text-red-300 disabled:opacity-50"
                         >
                           {deleting === car.id
                             ? "Deleting..."
@@ -386,13 +389,13 @@ export default function AdminPage() {
           </div>
 
           {cars.length === 0 && (
-            <p className="p-12 text-center text-zinc-500">
+            <p className="p-12 text-center text-slate-400">
               No vehicle listings found.
             </p>
           )}
         </div>
 
-        <p className="mt-6 text-xs text-zinc-500">
+        <p className="mt-6 text-xs text-slate-400">
           Total Asking Value is the sum of advertised prices,
           not actual revenue. User management and moderation
           history will be added in later milestones.

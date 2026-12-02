@@ -5,6 +5,8 @@ import VehicleComparison from "./VehicleComparison";
 import InterpretationReview, {
   type Interpretation,
 } from "./InterpretationReview";
+import CarAdvisor from "./CarAdvisor";
+import FinderInsights from "./FinderInsights";
 import RecommendationCard, {
   money,
   type RecommendationMatch as Match,
@@ -30,8 +32,38 @@ type Filter =
   | "drivetrain"
   | "location"
   | "min_seats";
+type Insights = {
+  headline: string | null;
+  highlights: Record<string, string[]>;
+  tradeoffs: string[];
+};
+type FollowUpChange = { field: string; label: string };
+type Snapshot = {
+  maximum: string;
+  minimum: string;
+  near: boolean;
+  excludedMakes: string[];
+  excludedFuels: string[];
+  filters: Record<string, string>;
+  selectedMakes: string[];
+  selectedModels: string[];
+  mandatory: Filter[];
+  priorities: Partial<Record<Personal, number>>;
+  text: string;
+};
+const CHOICE_FIELDS = [
+  "body_type",
+  "fuel_type",
+  "transmission",
+  "drivetrain",
+  "location",
+  "min_year",
+  "max_mileage",
+  "min_seats",
+] as const;
 type Result = {
   provider: "rules";
+  insights?: Insights;
   matches: Match[];
   near_matches: Match[];
   notes: string[];
@@ -161,15 +193,28 @@ function scrollToFinderSection(element: HTMLElement | null) {
   });
 }
 
-export default function SmartCarFinder() {
-  const [maximum, setMaximum] = useState("");
-  const [minimum, setMinimum] = useState("");
-  const [near, setNear] = useState(false);
-  const [excludeDemo, setExcludeDemo] = useState(false);
-  const [excludedMakes, setExcludedMakes] = useState<string[]>([]);
-  const [excludedFuels, setExcludedFuels] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState("match");
-  const [importance, setImportance] = useState<Record<string, number>>({});
+const list = (value?: string) => (value ? value.split(",").map((v) => v.trim()).filter(Boolean).slice(0, 12) : []);
+const pairs = (value?: string) =>
+  Object.fromEntries(
+    list(value)
+      .map((item) => item.split(":"))
+      .filter(([, n]) => ["1", "2", "3"].includes(n))
+      .map(([key, n]) => [key, Number(n)]),
+  );
+const QUERY_FILTERS: Record<string, string> = {
+  body: "body_type", fuel: "fuel_type", trans: "transmission", drive: "drivetrain",
+  loc: "location", year: "min_year", km: "max_mileage", seats: "min_seats",
+};
+
+export default function SmartCarFinder({ initial = {} }: { initial?: Record<string, string> }) {
+  const [maximum, setMaximum] = useState(initial.max ?? "");
+  const [minimum, setMinimum] = useState(initial.min ?? "");
+  const [near, setNear] = useState(initial.near === "1");
+  const [excludeDemo, setExcludeDemo] = useState(initial.nodemo === "1");
+  const [excludedMakes, setExcludedMakes] = useState<string[]>(list(initial.xmk));
+  const [excludedFuels, setExcludedFuels] = useState<string[]>(list(initial.xfuel));
+  const [sortBy, setSortBy] = useState(initial.sort ?? "match");
+  const [importance, setImportance] = useState<Record<string, number>>(pairs(initial.imp));
   const [compared, setCompared] = useState<Match[]>([]);
   function toggleCompare(match: Match) {
     setCompared((old) =>
@@ -183,14 +228,22 @@ export default function SmartCarFinder() {
   const [text, setText] = useState("");
   const [makes, setMakes] = useState<Make[]>([]);
   const [models, setModels] = useState<Model[]>([]);
-  const [selectedMakes, setSelectedMakes] = useState<string[]>([]);
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [selectedMakes, setSelectedMakes] = useState<string[]>(list(initial.mk));
+  const [selectedModels, setSelectedModels] = useState<string[]>(list(initial.md));
   const [catalogError, setCatalogError] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>({});
-  const [mandatory, setMandatory] = useState<Filter[]>([]);
+  const [filters, setFilters] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(QUERY_FILTERS)
+        .filter(([key]) => initial[key])
+        .map(([key, field]) => [field, initial[key]]),
+    ),
+  );
+  const [mandatory, setMandatory] = useState<Filter[]>(
+    list(initial.must).filter((key): key is Filter => key in FILTER_NAMES),
+  );
   const [priorities, setPriorities] = useState<
     Partial<Record<Personal, number>>
-  >({});
+  >(pairs(initial.pr));
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -199,6 +252,28 @@ export default function SmartCarFinder() {
   const [previewing, setPreviewing] = useState(false);
   const [applied, setApplied] = useState(false);
   const [refineOpen, setRefineOpen] = useState(false);
+  const [refined, setRefined] = useState("");
+  const [searchTick, setSearchTick] = useState(0);
+  const [followText, setFollowText] = useState("");
+  const [following, setFollowing] = useState(false);
+  const [followResult, setFollowResult] = useState<{
+    changes: FollowUpChange[];
+    notes: string[];
+    error?: string;
+  } | null>(null);
+  const undoState = useRef<Snapshot | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  // Opening a shared link runs its search once.
+  const sharedSearch = useRef(Boolean(initial.max));
+  useEffect(() => {
+    // Cleared only once results arrive, so a dev-mode remount (which aborts the
+    // first request) still completes the shared search.
+    if (sharedSearch.current) form.current?.requestSubmit();
+  }, []);
+  // Refine actions update the visible controls, then re-run the same search.
+  useEffect(() => {
+    if (searchTick) form.current?.requestSubmit();
+  }, [searchTick]);
   const controller = useRef<AbortController | null>(null);
   const results = useRef<HTMLElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -245,6 +320,7 @@ export default function SmartCarFinder() {
   }, [makes, selectedMakes]);
   const dirty = () => {
     if (result) setChanged(true);
+    setRefined("");
   };
   function required(key: Filter, available: boolean) {
     return (
@@ -356,6 +432,102 @@ export default function SmartCarFinder() {
     if (filters.fuel_type && fuelsOut.includes(filters.fuel_type))
       choose("fuel_type", "");
   }
+  // Mirror the search into the address bar so it can be bookmarked or shared.
+  function shareState() {
+    const query = new URLSearchParams();
+    const set = (key: string, value: string | false | undefined) => {
+      if (value) query.set(key, value);
+    };
+    set("max", maximum);
+    set("min", minimum);
+    // The free-text description is deliberately never put in the URL.
+    set("near", near && "1");
+    set("nodemo", excludeDemo && "1");
+    set("xmk", excludedMakes.join(","));
+    set("xfuel", excludedFuels.join(","));
+    set("sort", sortBy !== "match" && sortBy);
+    set("mk", selectedMakes.join(","));
+    set("md", selectedModels.join(","));
+    for (const [key, field] of Object.entries(QUERY_FILTERS)) set(key, filters[field]);
+    set("must", mandatory.join(","));
+    set("pr", Object.entries(priorities).map(([k, v]) => `${k}:${v}`).join(","));
+    set("imp", Object.entries(importance).filter(([, v]) => v !== 2).map(([k, v]) => `${k}:${v}`).join(","));
+    window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}`);
+  }
+  async function saveSearch() {
+    const query = window.location.search.replace(/^\?/, "");
+    const name = [filters.body_type, filters.fuel_type, maximum && `under ${money(Number(maximum))}`]
+      .filter(Boolean).join(" · ") || "My REVV search";
+    try {
+      const response = await fetch("/api/v1/saved-searches", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.slice(0, 80), query }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) setRefined("Log in to save searches and see new matches later.");
+      else if (!response.ok) setRefined(typeof data.detail === "string" ? data.detail : "This search couldn’t be saved.");
+      else setRefined(`Saved as “${name}”. Find it under Saved searches.`);
+    } catch {
+      setRefined("This search couldn’t be saved.");
+    }
+  }
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setRefined("Link copied. Anyone with it will see this search.");
+    } catch {
+      setRefined("Copy the address bar to share this search.");
+    }
+  }
+  function median(values: number[]) {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  }
+  function refine(kind: "cheaper" | "newer" | "lower_km" | "wider") {
+    if (!result) return;
+    const shown = [...result.matches, ...result.near_matches].map((m) => m.vehicle);
+    const currentMax = Number(result.preferences.max_budget) || Number(maximum) || 0;
+    if (kind === "cheaper") {
+      const next = Math.max(1000, Math.round((currentMax * 0.85) / 500) * 500);
+      setMaximum(String(next));
+      if (minimum && Number(minimum) > next) setMinimum("");
+      setRefined(`Maximum budget lowered to ${money(next)}. Your filters were updated, so you can see or undo the change.`);
+    } else if (kind === "newer") {
+      const base = Number(filters.min_year) || median(shown.map((car) => car.year));
+      const next = Math.min(new Date().getFullYear(), base + 1);
+      setFilters((old) => ({ ...old, min_year: String(next) }));
+      setRefined(`Preferring ${next} or newer. Your filters were updated, so you can see or undo the change.`);
+    } else if (kind === "lower_km") {
+      const base = Number(filters.max_mileage) || median(shown.map((car) => car.mileage_km));
+      const next = Math.max(5000, Math.round((base * 0.75) / 1000) * 1000);
+      setFilters((old) => ({ ...old, max_mileage: String(next) }));
+      setRefined(`Preferring under ${next.toLocaleString("en-NZ")} km. Your filters were updated, so you can see or undo the change.`);
+    } else {
+      setNear(true);
+      setMandatory([]);
+      setRefined("Showing near matches up to 10% over budget, with all filters as preferences. Your filters were updated, so you can see or undo the change.");
+    }
+    setSearchTick((tick) => tick + 1);
+  }
+  function similarTo(match: Match) {
+    const car = match.vehicle;
+    const next = Math.round((car.price_nzd * 1.15) / 500) * 500;
+    setMaximum(String(next));
+    setMinimum("");
+    setSelectedMakes([]);
+    setSelectedModels([]);
+    setMandatory([]);
+    setFilters((old) => ({
+      ...old,
+      body_type: car.body_type ?? old.body_type ?? "",
+      fuel_type: car.fuel_type && !excludedFuels.includes(car.fuel_type) ? car.fuel_type : old.fuel_type ?? "",
+      transmission: car.transmission ?? old.transmission ?? "",
+    }));
+    setRefined(`Looking for cars like the ${car.year} ${car.make} ${car.model}: similar body, fuel and transmission, up to ${money(next)}. Your filters were updated, so you can see or undo the change.`);
+    setSearchTick((tick) => tick + 1);
+  }
   // Hide suggested exclusions the user has already applied.
   function pending<T extends Interpretation>(data: T): T {
     return {
@@ -375,13 +547,114 @@ export default function SmartCarFinder() {
     setFilters((old) => ({ ...old, [key]: value }));
     if (!value) setMandatory((old) => old.filter((item) => item !== key));
   }
-  async function submit(event: FormEvent) {
+  function snapshot(): Snapshot {
+    return {
+      maximum,
+      minimum,
+      near,
+      excludedMakes,
+      excludedFuels,
+      filters,
+      selectedMakes,
+      selectedModels,
+      mandatory,
+      priorities,
+      text,
+    };
+  }
+  function restore(state: Snapshot) {
+    setMaximum(state.maximum);
+    setMinimum(state.minimum);
+    setNear(state.near);
+    setExcludedMakes(state.excludedMakes);
+    setExcludedFuels(state.excludedFuels);
+    setFilters(state.filters);
+    setSelectedMakes(state.selectedMakes);
+    setSelectedModels(state.selectedModels);
+    setMandatory(state.mandatory);
+    setPriorities(state.priorities);
+    setText(state.text);
+  }
+  function applyPreferences(values: Record<string, unknown>) {
+    const numberText = (value: unknown) =>
+      typeof value === "number" ? String(value) : "";
+    setMaximum(numberText(values.max_budget));
+    setMinimum(numberText(values.min_budget));
+    setNear(Boolean(values.include_near_matches));
+    setExcludedMakes((values.exclude_makes as string[]) ?? []);
+    setExcludedFuels((values.exclude_fuels as string[]) ?? []);
+    setSelectedMakes((values.makes as string[]) ?? []);
+    setSelectedModels((values.models as string[]) ?? []);
+    setMandatory(((values.mandatory as Filter[]) ?? []).filter((key) => key in FILTER_NAMES));
+    setPriorities((values.priorities as Partial<Record<Personal, number>>) ?? {});
+    setFilters(
+      Object.fromEntries(
+        CHOICE_FIELDS.map((key) => [
+          key,
+          values[key] === null || values[key] === undefined ? "" : String(values[key]),
+        ]),
+      ),
+    );
+    // The description is now fully represented by the filters.
+    setText("");
+    setPreview(null);
+  }
+  async function followUp(event: FormEvent) {
     event.preventDefault();
-    controller.current?.abort();
-    const abort = new AbortController();
-    controller.current = abort;
-    setLoading(true);
-    setError("");
+    const request = followText.trim();
+    if (!request || !result || following) return;
+    setFollowing(true);
+    const shown = [...result.matches, ...result.near_matches].map((m) => m.vehicle);
+    try {
+      const response = await fetch("/api/v1/recommendations/follow-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: request,
+          current: requestBody(),
+          shown_years: shown.map((car) => car.year).slice(0, 40),
+          shown_mileages: shown.map((car) => car.mileage_km).slice(0, 40),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          response.status === 429
+            ? "Too many changes in a minute. Please wait and try again."
+            : typeof data.detail === "string"
+              ? data.detail
+              : "That change couldn’t be applied. Try different wording or use the filters.",
+        );
+      setFollowResult({ changes: data.changes ?? [], notes: data.notes ?? [] });
+      if (data.understood) {
+        undoState.current = snapshot();
+        setCanUndo(true);
+        applyPreferences(data.preferences ?? {});
+        setFollowText("");
+        setRefined("");
+        setSearchTick((tick) => tick + 1);
+      }
+    } catch (failure) {
+      setFollowResult({
+        changes: [],
+        notes: [],
+        error: failure instanceof Error ? failure.message : "That change couldn’t be applied.",
+      });
+    } finally {
+      setFollowing(false);
+    }
+  }
+  function undoFollowUp() {
+    const previous = undoState.current;
+    if (!previous) return;
+    undoState.current = null;
+    setCanUndo(false);
+    restore(previous);
+    setFollowResult(null);
+    setRefined("The last change was undone.");
+    setSearchTick((tick) => tick + 1);
+  }
+  function requestBody() {
     const body: Record<string, unknown> = {
       text,
       include_near_matches: near,
@@ -404,6 +677,16 @@ export default function SmartCarFinder() {
           key === "min_year" || key === "max_mileage" || key === "min_seats"
             ? Number(value)
             : value;
+    return body;
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    setLoading(true);
+    setError("");
+    const body = requestBody();
     try {
       const response = await fetch("/api/v1/recommendations/cars", {
         method: "POST",
@@ -421,6 +704,8 @@ export default function SmartCarFinder() {
               : "Please check your budget and filter values, then try again.",
         );
       setResult(data as Result);
+      sharedSearch.current = false;
+      shareState();
       setCompared([]);
       setChanged(false);
       requestAnimationFrame(() => scrollToFinderSection(results.current));
@@ -438,32 +723,39 @@ export default function SmartCarFinder() {
   const modelNames = [...new Set(models.map((model) => model.name))].sort();
   return (
     <main
-      className={`min-h-screen bg-[#081221] text-white ${compared.length ? "pb-40" : "pb-20"}`}
+      className={`min-h-screen text-white ${compared.length ? "pb-40" : "pb-20"}`}
     >
       <div className="border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,#193b7144,transparent_60%)]">
         <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
           <div className="mb-6 flex flex-wrap items-center gap-3 text-[10px] font-bold tracking-[.18em]">
             <span className="text-blue-400">REVV SMART CAR FINDER</span>
             <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-3 py-1.5 text-blue-200">
-              FREE · RULE-BASED MATCHING
+              AI ADVISOR · TRANSPARENT MATCHING
             </span>
           </div>
-          <h1 className="max-w-3xl text-4xl font-semibold leading-[1.1] tracking-[-.045em] sm:text-6xl">
+          <h1 className="max-w-3xl text-4xl font-semibold leading-[1.05] tracking-[-.045em] sm:text-6xl">
             Your next car.
             <br />
-            <span className="text-blue-400">A better fit.</span>
+            <span className="revv-gradient-text">A better fit.</span>
           </h1>
           <p className="mt-6 max-w-xl text-sm leading-7 text-slate-400">
-            Start with your budget and what matters to you. We’ll rank active
-            REVV listings and explain the fit, the trade-offs and what we can’t
-            verify.
+            Chat with the REVV advisor, or set your budget and filters yourself.
+            Either way we rank active REVV listings and explain the fit, the
+            trade-offs and what we can’t verify.
           </p>
           <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-300">
-            <span>01 &nbsp; Set your budget</span>
-            <span>02 &nbsp; Choose your priorities</span>
-            <span>03 &nbsp; Explore your matches</span>
+            <span>01 &nbsp; Describe your life</span>
+            <span>02 &nbsp; Get grounded picks</span>
+            <span>03 &nbsp; Fine-tune with filters</span>
+          </div>
+          <div className="mt-10">
+            <CarAdvisor />
           </div>
         </div>
+      </div>
+      <div id="finder" className="mx-auto max-w-7xl scroll-mt-24 px-5 pt-10 sm:px-8">
+        <p className="text-[10px] font-bold tracking-[.2em] text-blue-400">PREFER FILTERS?</p>
+        <h2 className="mt-2 text-2xl font-semibold tracking-tight">Smart Car Finder</h2>
       </div>
       <div className="mx-auto grid max-w-7xl gap-8 px-5 pt-9 sm:px-8 lg:grid-cols-[380px_minmax(0,1fr)]">
         <form
@@ -473,7 +765,7 @@ export default function SmartCarFinder() {
         >
           <fieldset disabled={loading} className="min-w-0 space-y-5">
             <section
-              className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6"
+              className="revv-card rounded-2xl p-5 sm:p-6"
               aria-labelledby="budget-heading"
             >
               <p className="text-[10px] font-bold tracking-[.2em] text-blue-400">
@@ -553,6 +845,7 @@ export default function SmartCarFinder() {
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value);
+                  setRefined("");
                   setPreview(null);
                   setApplied(false);
                 }}
@@ -589,12 +882,13 @@ export default function SmartCarFinder() {
                 </p>
               )}
               <p className="mt-2 text-[10px] leading-5 text-slate-500">
-                Simple keyword rules, not a generative AI model. Your
-                description isn’t stored. No paid AI service is used.
+                Read by REVV’s free, private rules unless AI interpretation
+                has been switched on, in which case results say so. Ranking
+                always uses transparent rules. Your description isn’t stored.
               </p>
             </section>
             <section
-              className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6"
+              className="revv-card rounded-2xl p-5 sm:p-6"
               aria-labelledby="priority-heading"
             >
               <p className="text-[10px] font-bold tracking-[.2em] text-blue-400">
@@ -666,7 +960,7 @@ export default function SmartCarFinder() {
             <details
               open={refineOpen}
               onToggle={(event) => setRefineOpen(event.currentTarget.open)}
-              className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6"
+              className="revv-card rounded-2xl p-5 sm:p-6"
             >
               <summary className="cursor-pointer text-sm font-semibold">
                 03 / Refine your vehicle preferences
@@ -857,7 +1151,7 @@ export default function SmartCarFinder() {
               </datalist>
               {required("location", !!filters.location)}
             </details>
-            <details className="rounded-2xl border border-[#293d57] bg-[#102038] p-5 sm:p-6">
+            <details className="revv-card rounded-2xl p-5 sm:p-6">
               <summary className="cursor-pointer text-sm font-semibold">
                 04 / Fine-tune matching & exclusions
               </summary>
@@ -992,7 +1286,7 @@ export default function SmartCarFinder() {
             )}
             <button
               disabled={loading}
-              className="flex min-h-14 w-full items-center justify-between rounded-xl bg-blue-600 px-6 py-4 text-sm font-bold shadow-lg shadow-blue-900/20 transition hover:bg-blue-500 disabled:opacity-60"
+              className="revv-btn-primary flex min-h-14 w-full items-center justify-between rounded-xl px-6 py-4 text-sm font-bold disabled:opacity-60"
               type="submit"
             >
               <span>
@@ -1032,6 +1326,20 @@ export default function SmartCarFinder() {
                 </span>
                 <button
                   type="button"
+                  onClick={() => void saveSearch()}
+                  className="min-h-10 font-semibold text-blue-300 hover:text-blue-200"
+                >
+                  Save search ☆
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyLink()}
+                  className="min-h-10 font-semibold text-blue-300 hover:text-blue-200"
+                >
+                  Share search ⧉
+                </button>
+                <button
+                  type="button"
                   onClick={() => scrollToFinderSection(form.current)}
                   className="min-h-10 font-semibold text-blue-300 hover:text-blue-200"
                 >
@@ -1040,6 +1348,96 @@ export default function SmartCarFinder() {
               </div>
             )}
           </div>
+          {result && (result.matches.length > 0 || result.near_matches.length > 0) && (
+            <div className="mb-5 flex flex-wrap items-center gap-2" aria-label="Refine results">
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Refine</span>
+              {([
+                ["cheaper", "↓ Cheaper"],
+                ["newer", "↑ Newer"],
+                ["lower_km", "↓ Lower km"],
+                ["wider", "⤢ Wider search"],
+              ] as const).map(([kind, text]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => refine(kind)}
+                  className="revv-glass min-h-10 rounded-full px-4 text-xs font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-blue-500/15 disabled:opacity-50"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          {result && (
+            <form
+              onSubmit={followUp}
+              className="revv-glass mb-5 rounded-2xl p-3 sm:p-4"
+              aria-label="Tell REVV what to change"
+            >
+              <label htmlFor="finder-follow-up" className="text-[11px] font-semibold uppercase tracking-wider text-blue-200">
+                Tell REVV what to change
+              </label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="finder-follow-up"
+                  value={followText}
+                  onChange={(event) => setFollowText(event.target.value)}
+                  maxLength={300}
+                  placeholder="e.g. cheaper, no diesel, automatic only"
+                  autoComplete="off"
+                  className="min-h-11 flex-1 rounded-xl border border-white/10 bg-[#081426] px-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={following || loading || !followText.trim()}
+                  className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+                >
+                  {following ? "Applying…" : "Apply change"}
+                </button>
+              </div>
+              {followResult && (
+                <div role="status" className="mt-3 text-xs leading-6">
+                  {followResult.error && <p className="text-amber-200">{followResult.error}</p>}
+                  {followResult.changes.length > 0 && (
+                    <>
+                      <ul className="flex flex-wrap gap-2">
+                        {followResult.changes.map((change) => (
+                          <li
+                            key={change.label}
+                            className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1 text-cyan-100"
+                          >
+                            ✓ {change.label}
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-2 text-slate-400">
+                        Your filters were updated and the search re-ran.{" "}
+                        {canUndo && (
+                          <button
+                            type="button"
+                            onClick={undoFollowUp}
+                            disabled={loading}
+                            className="font-semibold text-blue-300 underline-offset-2 hover:underline"
+                          >
+                            Undo
+                          </button>
+                        )}
+                      </p>
+                    </>
+                  )}
+                  {followResult.notes.map((note) => (
+                    <p key={note} className="text-slate-400">{note}</p>
+                  ))}
+                </div>
+              )}
+            </form>
+          )}
+          {refined && !loading && (
+            <p role="status" className="mb-5 rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-3 text-xs text-cyan-100">
+              {refined}
+            </p>
+          )}
           {loading && (
             <div
               role="status"
@@ -1122,10 +1520,11 @@ export default function SmartCarFinder() {
                   />
                 </div>
               )}
+              {result.insights?.headline && <FinderInsights insights={result.insights} />}
               {result.matches.length === 0 ? (
                 <div
                   role="status"
-                  className="rounded-2xl border border-[#293d57] bg-[#102038] p-8"
+                  className="revv-card rounded-2xl p-8"
                 >
                   <h3 className="text-lg font-semibold">
                     No matches within your hard limits.
@@ -1176,6 +1575,8 @@ export default function SmartCarFinder() {
                         )
                       }
                       onCompare={() => toggleCompare(match)}
+                      onSimilar={() => similarTo(match)}
+                      highlights={result.insights?.highlights[String(match.vehicle.id)]}
                     />
                   ))}
                 </div>

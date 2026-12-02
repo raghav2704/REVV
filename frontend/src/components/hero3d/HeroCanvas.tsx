@@ -26,7 +26,7 @@ function Ready({ invalidateRef, onReady, onFailure }: Pick<Props, "invalidateRef
   return null;
 }
 export default function HeroCanvas({ progress, invalidateRef, onReady, onFailure }: Props) {
-  return <Canvas frameloop="demand" dpr={1}
+  return <Canvas frameloop="demand" dpr={[1, 1.75]}
     camera={{ position: [-6, 3.5, 14], fov: 38, near: 0.1, far: 240 }}
     gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
     onCreated={({ gl }) => {

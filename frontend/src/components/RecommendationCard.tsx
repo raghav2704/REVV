@@ -35,22 +35,60 @@ export const money = (value: number) =>
     currency: "NZD",
     maximumFractionDigits: 0,
   }).format(value);
+/** Animated fit ring. The number is the same "supported fit" score, nothing new. */
+export function ScoreRing({ score, size = 64 }: { score: number; size?: number }) {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, score));
+  const tone = clamped >= 85 ? ["#22d3ee", "#3d7bff"] : clamped >= 60 ? ["#3d7bff", "#818cf8"] : ["#fbbf24", "#f97316"];
+  const id = `ring-${Math.round(clamped * 10)}`;
+  return (
+    <div className="relative flex-none" style={{ width: size, height: size }} role="img" aria-label={`${clamped}% supported fit`}>
+      <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
+        <circle cx="32" cy="32" r={radius} fill="#060b14cc" stroke="#ffffff1a" strokeWidth="5" />
+        <circle
+          cx="32" cy="32" r={radius} fill="none" stroke={`url(#${id})`} strokeWidth="5" strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - clamped / 100)}
+          className="revv-ring"
+          style={{ ["--revv-ring-from" as string]: `${circumference}` }}
+        />
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor={tone[0]} />
+            <stop offset="1" stopColor={tone[1]} />
+          </linearGradient>
+        </defs>
+      </svg>
+      <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+        <span className="text-[15px] font-semibold tabular-nums text-white">{Math.round(clamped)}</span>
+        <span className="mt-0.5 text-[8px] font-semibold uppercase tracking-wider text-slate-300">fit</span>
+      </span>
+    </div>
+  );
+}
+
 export default function RecommendationCard({
   match,
   selected = false,
   compareDisabled = false,
   onCompare,
+  onSimilar,
+  highlights = [],
 }: {
   match: RecommendationMatch;
   selected?: boolean;
   compareDisabled?: boolean;
   onCompare?: () => void;
+  onSimilar?: () => void;
+  /** Factual picks across the result set, e.g. "Lowest price". */
+  highlights?: string[];
 }) {
   const [failed, setFailed] = useState(false);
   const car = match.vehicle;
   const title = `${car.year} ${car.make} ${car.model}`;
   return (
-    <article className="overflow-hidden rounded-2xl border border-[#293d57] bg-[#102038] shadow-lg">
+    <article className="revv-card revv-rise overflow-hidden rounded-2xl">
       <Link
         href={match.listing_url}
         className="relative block aspect-[16/10] overflow-hidden bg-[#0b1627]"
@@ -85,9 +123,25 @@ export default function RecommendationCard({
             <span className="text-xs">No listing photo available</span>
           </div>
         )}
-        <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-[#081323e6] px-3 py-1.5 text-xs font-bold text-white">
-          {match.score}% supported fit
+        <span className="absolute left-3 top-3 drop-shadow-lg">
+          <ScoreRing score={match.score} />
         </span>
+        {highlights.length > 0 && (
+          <span className="absolute right-3 top-3 flex max-w-[60%] flex-wrap justify-end gap-1.5">
+            {highlights.map((label) => (
+              <span
+                key={label}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider shadow-lg backdrop-blur ${
+                  label === "Top match"
+                    ? "bg-cyan-300 text-[#04203a]"
+                    : "border border-white/20 bg-[#060b14cc] text-white"
+                }`}
+              >
+                {label}
+              </span>
+            ))}
+          </span>
+        )}
         {match.is_demo && (
           <span className="absolute inset-x-0 bottom-0 bg-amber-300 px-3 py-2 text-center text-[10px] font-black tracking-wider text-amber-950">
             DEMO — NOT FOR SALE
@@ -106,7 +160,7 @@ export default function RecommendationCard({
           )}
         </div>
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <strong className="text-2xl tracking-tight text-white">
+          <strong className="revv-price tabular text-2xl font-semibold tracking-tight">
             {money(car.price_nzd)}
           </strong>
           <span className="text-xs text-slate-400">
@@ -200,6 +254,15 @@ export default function RecommendationCard({
             ))}
           </div>
         </details>
+        {onSimilar && (
+          <button
+            type="button"
+            onClick={onSimilar}
+            className="min-h-11 w-full rounded-xl border border-cyan-300/25 px-4 text-xs font-semibold text-cyan-100 transition hover:border-cyan-300/60 hover:bg-cyan-400/10"
+          >
+            ✦ More like this
+          </button>
+        )}
         {onCompare && (
           <button
             type="button"

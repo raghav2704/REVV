@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ==================================================
@@ -222,6 +222,30 @@ class VehicleCreate(VehicleSpecifications):
             )
 
         return value
+
+    @model_validator(mode="after")
+    def published_listings_need_key_specs(self):
+        """Search and matching depend on these; drafts may stay incomplete."""
+        require_key_specs(self.listing_status, self)
+        return self
+
+
+PUBLISH_REQUIRED = {
+    "body_type": "body type",
+    "fuel_type": "fuel type",
+    "transmission": "transmission",
+}
+
+
+def require_key_specs(status, values):
+    if status != "active":
+        return
+    missing = [label for field, label in PUBLISH_REQUIRED.items() if getattr(values, field, None) in (None, "")]
+    if missing:
+        raise ValueError(
+            "To publish a listing, add its " + ", ".join(missing)
+            + ". You can save it as a draft without these."
+        )
 
 
 # ==================================================

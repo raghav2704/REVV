@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { demoLabel } from "@/lib/demo";
+import RepaymentEstimate from "@/components/RepaymentEstimate";
+import ReportListingButton from "@/components/ReportListingButton";
 import { notFound } from "next/navigation";
 import ContactSellerButton from "@/components/ContactSellerButton";
 import VehicleDealActions from "@/components/VehicleDealActions";
@@ -116,6 +119,31 @@ async function getVehicle(
   };
 }
 
+type SimilarCar = {
+  id: number;
+  title: string;
+  price_nzd: number;
+  mileage_km: number;
+  location: string;
+  is_demo: boolean;
+  score: number;
+  photo_url: string | null;
+  listing_url: string;
+};
+
+async function getSimilar(id: string): Promise<SimilarCar[]> {
+  try {
+    const response = await fetch(`${API_URL}/api/v1/recommendations/similar/${id}?limit=4`, { cache: "no-store" });
+    if (!response.ok) return [];
+    const data: unknown = await response.json();
+    return data && typeof data === "object" && "similar" in data && Array.isArray(data.similar)
+      ? (data.similar as SimilarCar[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function CarDetailsPage({
   params,
 }: PageProps) {
@@ -125,7 +153,7 @@ export default async function CarDetailsPage({
     notFound();
   }
 
-  const result = await getVehicle(id);
+  const [result, similar] = await Promise.all([getVehicle(id), getSimilar(id)]);
 
   if (!result) {
     notFound();
@@ -133,7 +161,10 @@ export default async function CarDetailsPage({
 
   const { car, images } = result;
 
-  const title = `${car.year} ${car.make} ${car.model}`;
+  const model = demoLabel(car.model);
+  const variant = demoLabel(car.variant);
+  const isDemo = model.isDemo || variant.isDemo;
+  const title = `${car.year} ${car.make} ${model.clean}`;
 
   const price = new Intl.NumberFormat("en-NZ", {
     style: "currency",
@@ -148,7 +179,7 @@ export default async function CarDetailsPage({
     },
     {
       label: "Model",
-      value: car.model,
+      value: model.clean,
     },
     {
       label: "Year",
@@ -164,7 +195,7 @@ export default async function CarDetailsPage({
     },
     {
       label: "Variant / Trim",
-      value: car.variant ?? "",
+      value: car.variant ? variant.clean : "",
     },
     {
       label: "Body Type",
@@ -238,7 +269,7 @@ export default async function CarDetailsPage({
   ].filter((item) => isPresent(item.value));
 
   return (
-    <main className="min-h-screen bg-[#080f1c] text-white">
+    <main className="min-h-screen text-white">
       <div className="mx-auto max-w-6xl px-5 py-10 sm:px-6">
         {/* BACK NAVIGATION */}
 
@@ -251,24 +282,34 @@ export default async function CarDetailsPage({
 
         {/* VEHICLE HEADING */}
 
-        <header className="mt-8">
-          <p className="mb-3 text-xs font-extrabold uppercase tracking-[0.22em] text-blue-400">
-            REVV / VEHICLE DETAILS
-          </p>
+        <header className="mt-8 flex flex-wrap items-end justify-between gap-6">
+          <div className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <p className="revv-eyebrow">REVV / Vehicle details</p>
+              {isDemo && <span className="revv-demo-badge">DEMO — NOT FOR SALE</span>}
+            </div>
 
-          <h1 className="text-3xl font-black tracking-tight sm:text-4xl lg:text-5xl">
-            {title}
-          </h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.035em] sm:text-4xl lg:text-5xl">
+              {title}
+            </h1>
 
-          {car.variant && (
-            <p className="mt-3 text-lg font-semibold text-blue-300">
-              {car.variant}
+            {car.variant && (
+              <p className="mt-3 text-lg font-medium text-blue-200/90">
+                {variant.clean}
+              </p>
+            )}
+
+            <p className="mt-3 flex items-center gap-2 text-sm text-slate-400">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0119 9.5C19 14.9 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+              {car.location}, New Zealand
             </p>
-          )}
+          </div>
 
-          <p className="mt-3 text-sm text-slate-400">
-            {car.location}, New Zealand
-          </p>
+          <div className="revv-glass rounded-2xl px-6 py-4 text-right">
+            <p className="text-xs text-slate-400">Asking price</p>
+            <p className="revv-price tabular text-3xl font-semibold tracking-tight sm:text-4xl">{price}</p>
+            {isDemo && <p className="mt-1 text-[11px] font-semibold text-amber-300">Demonstration only — not for sale</p>}
+          </div>
         </header>
 
         {/* MAIN LAYOUT */}
@@ -335,29 +376,54 @@ export default async function CarDetailsPage({
               </section>
             )}
 
-            {/* REVV INTELLIGENCE */}
-
-            <section className="rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-8">
-              <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-blue-400">
-                REVV INTELLIGENCE
-              </p>
-
-              <h2 className="text-2xl font-black tracking-tight">
-                Vehicle Price Insights
-              </h2>
-
-              <p className="mt-4 text-sm leading-7 text-slate-300">
-                Market comparisons, price history and
-                AI-assisted valuations are planned for
-                future REVV releases.
-              </p>
-            </section>
+            {/* SIMILAR CARS — same transparent scoring as the Smart Car Finder */}
+            {similar.length > 0 && (
+              <section className="revv-card rounded-3xl p-6 sm:p-8" aria-labelledby="similar-heading">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="revv-eyebrow">You might also like</p>
+                    <h2 id="similar-heading" className="mt-2 text-2xl font-semibold tracking-tight">Similar cars</h2>
+                  </div>
+                  <Link href="/ai-car-finder" className="text-xs font-semibold text-blue-300 hover:text-white">Refine in Smart Car Finder ↗</Link>
+                </div>
+                <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+                  {similar.map((item) => {
+                    const label = demoLabel(item.title);
+                    return (
+                      <li key={item.id}>
+                        <Link href={item.listing_url} className="group flex gap-4 rounded-2xl border border-white/10 p-3 transition hover:border-blue-400/40 hover:bg-white/[0.03]">
+                          <span className="relative h-20 w-28 flex-none overflow-hidden rounded-xl bg-[#0b1423]">
+                            {item.photo_url && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={item.photo_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                            )}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="line-clamp-2 text-sm font-semibold text-white">{label.clean}</span>
+                            <span className="revv-price tabular mt-1 block text-base font-semibold">
+                              {new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD", maximumFractionDigits: 0 }).format(item.price_nzd)}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] text-slate-400">
+                              {item.mileage_km.toLocaleString("en-NZ")} km · {item.location} · {Math.round(item.score)}% fit
+                            </span>
+                            {item.is_demo && <span className="revv-demo-badge mt-1.5 !px-2 !py-0.5 !text-[9px]">DEMO — NOT FOR SALE</span>}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-4 text-[11px] leading-5 text-slate-500">
+                  Matched on price band, model, body, fuel, transmission and year from listing data. Fit is not a quality judgement.
+                </p>
+              </section>
+            )}
           </div>
 
           {/* RIGHT SIDEBAR */}
 
           <aside className="lg:sticky lg:top-6">
-            <div className="rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-7">
+            <div className="revv-card rounded-3xl p-6 sm:p-7">
               {/* ASKING PRICE */}
 
               <p className="text-sm font-medium text-slate-400">
@@ -399,6 +465,8 @@ export default async function CarDetailsPage({
 <div className="mt-5">
   <ContactSellerButton vehicleId={car.id} />
 </div>
+              {!isDemo && <RepaymentEstimate price={car.price_nzd} />}
+              <ReportListingButton vehicleId={car.id} />
 
               {/* BROWSE MORE CARS */}
 

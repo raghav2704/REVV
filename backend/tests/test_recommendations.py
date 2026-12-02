@@ -726,3 +726,151 @@ def test_fuel_exclusion_admits_unlisted_fuel_only_with_reference_proof(client, d
     assert ids == {1}
     ids = {m["vehicle"]["id"] for m in search(client, exclude_fuels=["Plug-in Hybrid"]).json()["matches"]}
     assert ids == set()
+
+
+# ---------------------------------------------------------------------------
+# Typo tolerance and the optional Claude provider (no network in any test)
+# ---------------------------------------------------------------------------
+
+import sys
+import types
+from app.recommendations.interpreter import (
+    ClaudePreferenceInterpreter,
+    _claude_schema,
+    get_interpreter,
+)
+
+
+@pytest.mark.parametrize("sentence,key,value", [
+    ("toyta corola", "makes", ["Toyota"]),
+    ("toyta corola", "models", ["Corolla"]),
+    ("volkswagon golf", "makes", ["Volkswagen"]),
+    ("hyundia tucson", "makes", ["Hyundai"]),
+    ("porshe 911", "makes", ["Porsche"]),
+    ("cheap crossover", "body_type", "SUV"),
+    ("people carrier with dsg", "transmission", "Automatic"),
+])
+def test_spelling_and_synonyms(sentence, key, value):
+    assert R.interpret(sentence).inferred[key] == value
+
+
+def test_corrections_are_labelled_and_common_words_untouched():
+    result = R.interpret("toyta with a good audio system for the family")
+    assert result.inferred["makes"] == ["Toyota"]
+    assert [e["phrase"] for e in result.evidence if e.get("corrected")] == ["toyta"]
+    assert any("misspelt" in note for note in result.notes)
+    plain = R.interpret("reliable runabout with heated seats, cruise control and a tidy boot")
+    assert not [e for e in plain.evidence if e.get("corrected")]
+
+
+def fake_anthropic(monkeypatch):
+    module = types.ModuleType("anthropic")
+
+    class APIStatusError(Exception):
+        status_code = 500
+
+    for name in ("AuthenticationError", "RateLimitError"):
+        setattr(module, name, type(name, (APIStatusError,), {}))
+    module.APIStatusError = APIStatusError
+    module.APIConnectionError = type("APIConnectionError", (Exception,), {})
+    module.APITimeoutError = type("APITimeoutError", (module.APIConnectionError,), {})
+    module.Anthropic = lambda **kwargs: (_ for _ in ()).throw(AssertionError("real client built"))
+    monkeypatch.setitem(sys.modules, "anthropic", module)
+    return module
+
+
+class FakeClient:
+    def __init__(self, parsed=None, error=None, stop_reason="end_turn"):
+        self.calls = []
+        outer = self
+
+        class Messages:
+            def parse(self, **kwargs):
+                outer.calls.append(kwargs)
+                if error:
+                    raise error
+                return SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason)
+
+        self.messages = Messages()
+
+
+def test_provider_selection_fails_closed():
+    assert isinstance(get_interpreter(), RuleBasedPreferenceInterpreter)
+
+
+def test_claude_provider_falls_back_without_sdk(monkeypatch):
+    monkeypatch.setitem(sys.modules, "anthropic", None)  # import raises ImportError
+    result = ClaudePreferenceInterpreter().interpret("toyota suv under $30k")
+    assert result.provider == "rules" and result.inferred["body_type"] == "SUV"
+    assert "not installed" in result.notes[0]
+
+
+def test_claude_output_is_validated_and_bounded(monkeypatch):
+    fake_anthropic(monkeypatch)
+    Schema = _claude_schema()
+    parsed = Schema(
+        max_budget=30000, min_budget=90000, makes=["toyota", "Ferrari Fake Co"], models=["RAV4"],
+        body_type="SUV", min_year=1800, min_seats=7, seats_required=True, priorities=["family"],
+        exclude_makes=["BMW", "Toyota"], exclude_fuels=["Diesel"], unsupported=["colour"],
+        evidence=[{"phrase": "suv", "field": "body_type"}, {"phrase": "invented", "field": "makes"}],
+        corrections=[{"written": "toyta", "meant": "Toyota"}],
+    )
+    client = FakeClient(parsed)
+    text = "family toyta RAV4 SUV, seven seats needed, no diesel, avoid BMW, red, $30k"
+    result = ClaudePreferenceInterpreter(client=client).interpret(text)
+    call = client.calls[0]
+    assert call["model"] == "claude-opus-5-5" and "<description>" in call["messages"][0]["content"]
+    assert call["output_config"] == {"effort": "low"} and "untrusted" in call["system"]
+    values = result.inferred
+    assert result.provider == "claude"
+    assert values["makes"] == ["Toyota"] and "min_budget" not in values and "min_year" not in values
+    assert values["mandatory"] == ["min_seats"] and values["priorities"] == {"family": 2}
+    assert result.suggestions == {"exclude_makes": ["BMW"], "exclude_fuels": ["Diesel"]}
+    assert [e["field"] for e in result.evidence if not e.get("corrected")] == ["body_type"]
+    assert any("Ferrari Fake Co" in note for note in result.notes)
+    assert FinderRequest.model_validate({**values, "priorities": values["priorities"]})
+
+
+@pytest.mark.parametrize("failure,reason", [
+    ("AuthenticationError", "no valid API key"),
+    ("RateLimitError", "rate limited"),
+    ("APIConnectionError", "could not be reached"),
+])
+def test_claude_failures_fall_back_to_rules(monkeypatch, failure, reason):
+    module = fake_anthropic(monkeypatch)
+    client = FakeClient(error=getattr(module, failure)())
+    result = ClaudePreferenceInterpreter(client=client).interpret("hybrid hatchback under $25k")
+    assert result.provider == "rules" and reason in result.notes[0]
+    assert result.inferred["fuel_type"] == "Hybrid"
+
+
+def test_claude_refusal_falls_back(monkeypatch):
+    fake_anthropic(monkeypatch)
+    client = FakeClient(parsed=None, stop_reason="refusal")
+    result = ClaudePreferenceInterpreter(client=client).interpret("SUV under $40k")
+    assert result.provider == "rules" and "declined" in result.notes[0]
+
+
+def test_claude_provider_end_to_end_without_network(client, monkeypatch):
+    fake_anthropic(monkeypatch)
+    parsed = _claude_schema()(max_budget=30000, body_type="Sedan",
+                              evidence=[{"phrase": "sedan", "field": "body_type"}])
+    from app.recommendations import interpreter
+    monkeypatch.setattr(interpreter, "get_interpreter",
+                        lambda: ClaudePreferenceInterpreter(client=FakeClient(parsed)))
+    from app.routes import recommendations as route
+    monkeypatch.setattr(route, "get_interpreter", interpreter.get_interpreter)
+    data = client.post(URL, headers=headers(), json={"text": "a sedan please"}).json()
+    assert data["provider"] == "claude" and data["preferences"]["body_type"] == "Sedan"
+
+
+def test_similar_cars_are_public_active_and_exclude_self(client, db):
+    db.get(Vehicle, 3).price_nzd = 26000
+    db.get(Vehicle, 4).price_nzd = 90000  # outside the price band
+    db.commit()
+    data = client.get("/api/v1/recommendations/similar/1").json()
+    ids = [item["id"] for item in data["similar"]]
+    assert 1 not in ids and 2 not in ids and 4 not in ids and 3 in ids
+    assert data["basis"]["price_band"] == [15000, 30000]
+    assert client.get("/api/v1/recommendations/similar/2").status_code == 404  # draft
+    assert client.get("/api/v1/recommendations/similar/999").status_code == 404

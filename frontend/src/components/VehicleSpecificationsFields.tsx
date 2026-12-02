@@ -37,7 +37,11 @@ type Props = {
   value: VehicleSpecifications;
   onChange: (next: VehicleSpecifications) => void;
   disabled?: boolean;
+  /** Body, fuel and transmission power search and matching. */
+  keySpecs?: "required" | "recommended";
 };
+
+const KEY_SPECS = new Set(["body_type", "fuel_type", "transmission"]);
 
 const BODY_TYPES = [
   "Sedan",
@@ -95,6 +99,7 @@ const labelClass =
   "mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300";
 
 export default function VehicleSpecificationsFields({
+  keySpecs,
   value,
   onChange,
   disabled = false,
@@ -139,14 +144,21 @@ export default function VehicleSpecificationsFields({
     key: keyof VehicleSpecifications,
     options: string[]
   ) {
+    const key_spec = keySpecs && KEY_SPECS.has(key as string);
     return (
       <div>
         <label htmlFor={id} className={labelClass}>
           {label}
+          {key_spec && (
+            <span className={`ml-2 normal-case tracking-normal ${keySpecs === "required" ? "text-amber-300" : "text-slate-400"}`}>
+              {keySpecs === "required" ? "· Required" : "· Needed to stay published"}
+            </span>
+          )}
         </label>
 
         <select
           id={id}
+          required={key_spec && keySpecs === "required"}
           value={(value[key] as string | null) ?? ""}
           disabled={disabled}
           onChange={(event) =>
@@ -154,7 +166,7 @@ export default function VehicleSpecificationsFields({
           }
           className={fieldClass}
         >
-          <option value="">Not specified</option>
+          <option value="">{key_spec && keySpecs === "required" ? "Choose…" : "Not specified"}</option>
 
           {options.map((option) => (
             <option key={option} value={option}>
@@ -179,7 +191,9 @@ export default function VehicleSpecificationsFields({
 
         <p className="mt-2 text-sm leading-6 text-slate-400">
           Help buyers understand your vehicle before they
-          enquire. You can leave optional details blank.
+          enquire. Body type, fuel and transmission power REVV’s
+          search and Smart Car Finder, so published listings need
+          them; other details are optional.
         </p>
       </div>
 

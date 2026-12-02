@@ -1,0 +1,2 @@
+# Optional: only needed when REVV_AI_PROVIDER=claude.
+anthropic>=2.14,<3

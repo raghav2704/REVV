@@ -24,8 +24,10 @@ function prepareVehicle(source: Group) {
     let material = materials.get(original);
     if (!material) {
       const copy = original.name === "M4xNME_Paint"
-        ? new MeshPhysicalMaterial({ color: "#222b35", metalness: 0.65, roughness: 0.24,
-          clearcoat: 0.5, clearcoatRoughness: 0.1, envMapIntensity: 0.85 })
+        // Automotive paint: a slightly rough metallic base under a glossy clearcoat,
+        // so dark paint reads through sharp sky reflections like the real thing.
+        ? new MeshPhysicalMaterial({ color: "#1d2631", metalness: 0.55, roughness: 0.34,
+          clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.15 })
         : original.name === "M4xNME_GlassClear"
           ? new MeshPhysicalMaterial({ color: "#7794a9", metalness: 0, roughness: 0.055,
             transmission: 0, thickness: 0, ior: 1.45, envMapIntensity: 0.5, transparent: true, opacity: 1 })
@@ -33,7 +35,8 @@ function prepareVehicle(source: Group) {
       copy.name = original.name;
       // Reflective tinted windows retain depth without a second refraction pass.
       if (/GlassClear/.test(copy.name)) {
-        copy.color.set("#182936"); copy.metalness = 0.3; copy.roughness = 0.12;
+        copy.color.set("#14212c"); copy.metalness = 0.15; copy.roughness = 0.04;
+        if ("envMapIntensity" in copy) copy.envMapIntensity = 1.1;
         copy.transparent = false; copy.opacity = 1;
       }
       copy.transmission = 0; copy.transmissionMap = null;

@@ -885,6 +885,7 @@ export default function SellCarForm() {
       {/* VEHICLE SPECIFICATIONS */}
 
       <VehicleSpecificationsFields
+        keySpecs="required"
         value={specifications}
         onChange={setSpecifications}
         disabled={submitting || createdId !== null}

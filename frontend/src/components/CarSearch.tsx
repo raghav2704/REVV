@@ -1,6 +1,7 @@
 
 "use client";
 
+import { demoLabel } from "@/lib/demo";
 import Link from "next/link";
 import {
   useEffect,
@@ -170,11 +171,9 @@ export function VehicleGallery({
 
   if (sorted.length === 0) {
     return (
-      <div className="flex aspect-video items-center justify-center rounded-2xl border border-slate-200 bg-slate-100">
+      <div className="flex aspect-video items-center justify-center rounded-2xl border border-white/10 bg-[#0b1423]">
         <div className="text-center">
-          <div className="text-5xl" aria-hidden="true">
-            🚘
-          </div>
+          <svg viewBox="0 0 24 24" className="mx-auto h-12 w-12 text-slate-600" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 13l2-5a2 2 0 012-1h10a2 2 0 012 1l2 5v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18" /></svg>
           <p className="mt-3 text-sm font-medium text-slate-500">
             No vehicle photos available
           </p>
@@ -250,7 +249,7 @@ export function VehicleGallery({
               <img
                 src={photoUrl(image.url)}
                 alt={`${title} thumbnail ${index + 1}`}
-                className="aspect-square w-full bg-slate-100 object-cover"
+                className="aspect-square w-full bg-[#0b1423] object-cover"
               />
             </button>
           ))}
@@ -267,84 +266,76 @@ export function VehicleGallery({
 function VehicleCard({ car }: { car: Car }) {
   const image = coverPhoto(car.images);
   const imageCount = car.images?.length ?? 0;
+  const model = demoLabel(car.model);
+  const title = `${car.year} ${car.make} ${model.clean}`;
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_20px_50px_rgba(15,23,42,0.14)] motion-reduce:transform-none">
+    <article className="revv-card revv-card-hover group flex h-full flex-col overflow-hidden rounded-2xl motion-reduce:transform-none">
       <Link
         href={`/cars/${car.id}`}
-        aria-label={`View ${car.year} ${car.make} ${car.model}`}
-        className="relative block h-56 overflow-hidden bg-[#111E32]"
+        aria-label={`View ${title}${model.isDemo ? " — DEMO — NOT FOR SALE" : ""}`}
+        className="relative block aspect-[16/10] overflow-hidden bg-[#0b1423]"
       >
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={photoUrl(image.url)}
-            alt={`${car.year} ${car.make} ${car.model}`}
+            alt={title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none"
+            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none"
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#142641] to-[#08111F] text-slate-400">
-            <span className="text-5xl" aria-hidden="true">
-              🚘
-            </span>
-            <span className="text-xs font-medium">
-              Photos coming soon
-            </span>
+          <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#142641] to-[#08111F] text-slate-500">
+            <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 13l2-5a2 2 0 012-1h10a2 2 0 012 1l2 5v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18" /></svg>
+            <span className="text-xs font-medium">Photos coming soon</span>
           </div>
         )}
-
-        <span className="absolute left-3 top-3 rounded-lg border border-white/10 bg-[#0B1628]/90 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060b14] via-transparent to-transparent opacity-80" aria-hidden="true" />
+        <span className="absolute left-3 top-3 rounded-lg bg-black/60 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
           {car.year}
         </span>
-
+        {model.isDemo && (
+          <span className="revv-demo-badge absolute right-3 top-3">DEMO — NOT FOR SALE</span>
+        )}
         {imageCount > 0 && (
-          <span className="absolute bottom-3 right-3 rounded-lg bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
-            {imageCount} {imageCount === 1 ? "photo" : "photos"}
+          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-lg bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 100-8 4 4 0 000 8z" /></svg>
+            {imageCount}
           </span>
         )}
       </Link>
 
-      <div className="flex flex-1 flex-col p-6">
+      <div className="flex flex-1 flex-col p-5">
         <div className="flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-blue-600">
-            REVV MARKETPLACE
-          </p>
-
-          <h3 className="mt-2 line-clamp-2 text-xl font-extrabold tracking-tight text-[#0B1628]">
-            {car.year} {car.make} {car.model}
+          <h3 className="line-clamp-2 text-lg font-semibold tracking-tight text-white">
+            <Link href={`/cars/${car.id}`} className="hover:text-blue-200">{title}</Link>
           </h3>
-
-          <p className="mt-4 text-2xl font-black tracking-tight text-blue-600">
+          <p className="revv-price tabular mt-2 text-2xl font-semibold tracking-tight">
             {money(car.price_nzd)}
           </p>
-
-          <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-600">
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true">◉</span>
-              <span>{number(car.mileage_km)} km</span>
+          <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-white/[0.07] pt-4 text-xs">
+            <div className="rounded-lg bg-white/[0.03] px-3 py-2">
+              <dt className="text-slate-500">Kilometres</dt>
+              <dd className="mt-0.5 font-mono font-medium text-slate-200">{number(car.mileage_km)}</dd>
             </div>
-
-            {(car.fuel_type || car.transmission || car.body_type) && (
-              <p className="line-clamp-1 text-xs font-semibold text-slate-600">
-                {[car.body_type, car.fuel_type, car.transmission].filter(Boolean).join(" · ")}
-              </p>
-            )}
-
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true">⌖</span>
-              <span className="truncate">
-                {car.location || "Location unavailable"}
-              </span>
+            <div className="rounded-lg bg-white/[0.03] px-3 py-2">
+              <dt className="text-slate-500">Location</dt>
+              <dd className="mt-0.5 truncate font-medium text-slate-200">{car.location || "—"}</dd>
             </div>
-          </div>
+          </dl>
+          {(car.fuel_type || car.transmission || car.body_type) && (
+            <p className="mt-3 flex flex-wrap gap-1.5">
+              {[car.body_type, car.fuel_type, car.transmission].filter(Boolean).map((tag) => (
+                <span key={tag} className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-slate-300">{tag}</span>
+              ))}
+            </p>
+          )}
         </div>
-
         <Link
           href={`/cars/${car.id}`}
-          className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2C] px-5 py-3 text-sm font-bold text-white transition-all duration-200 hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          className="mt-5 flex min-h-11 items-center justify-between rounded-xl border border-white/10 px-4 text-sm font-semibold text-slate-100 transition group-hover:border-blue-400/50 group-hover:bg-blue-500/10"
         >
-          View Vehicle →
+          View vehicle <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
         </Link>
       </div>
     </article>
@@ -366,6 +357,8 @@ export default function CarSearch({
   const [catalogueError, setCatalogueError] = useState(false);
   const [modelsLoading, setModelsLoading] = useState(false);
 
+  const PAGE_SIZE = 12;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
 
   const [make, setMake] = useState("");
@@ -733,6 +726,7 @@ export default function CarSearch({
   ].filter(Boolean).length;
 
   function clearFilters() {
+    setVisibleCount(PAGE_SIZE);
     setSearch("");
     setMake("");
     setModel("");
@@ -770,20 +764,22 @@ export default function CarSearch({
     <div className="space-y-8">
       {/* SEARCH PANEL */}
 
-      <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#0E1A2C] text-white shadow-[0_20px_60px_rgba(15,23,42,0.14)]">
-        <div className="border-b border-white/10 bg-[#132239] px-6 py-6 sm:px-8">
+      <div className="revv-glass overflow-hidden rounded-3xl text-white shadow-2xl shadow-black/30">
+        <div className="border-b border-white/[0.07] px-6 py-6 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.18em] text-blue-400">
-                REVV VEHICLE FINDER
-              </p>
+              <p className="revv-eyebrow">Search &amp; filter</p>
 
-              <h3 className="mt-2 text-2xl font-black tracking-tight text-white">
-                Find your next drive.
+              <h3 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                Narrow it down{filterCount > 0 && (
+                  <span className="ml-3 rounded-full bg-blue-500/20 px-2.5 py-1 align-middle text-xs font-semibold text-blue-200">
+                    {filterCount} active
+                  </span>
+                )}
               </h3>
 
               <p className="mt-2 text-sm text-slate-400">
-                Search smarter with REVV’s vehicle filters.
+                Filter by make, price, year, kilometres, location and specs.
               </p>
             </div>
 
@@ -1213,7 +1209,7 @@ export default function CarSearch({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="text-xl font-black tracking-tight text-[#0B1628]">
+          <h3 className="text-xl font-semibold tracking-tight text-white">
             Explore vehicles
           </h3>
 
@@ -1222,7 +1218,7 @@ export default function CarSearch({
           </p>
         </div>
 
-        <label className="flex items-center gap-3 text-sm font-medium text-slate-600">
+        <label className="flex items-center gap-3 text-sm font-medium text-slate-400">
           Sort by
 
           <select
@@ -1230,7 +1226,7 @@ export default function CarSearch({
             onChange={(event) =>
               setSort(event.target.value as SortOption)
             }
-            className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#0B1628] outline-none focus:border-blue-500"
+            className="min-h-11 rounded-xl border border-white/10 bg-[#0d1626] px-4 py-2.5 text-sm font-semibold text-white outline-none focus:border-blue-500"
           >
             <option value="recent">
               Recently added
@@ -1266,21 +1262,34 @@ export default function CarSearch({
       {/* RESULTS GRID */}
 
       {filteredCars.length > 0 ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredCars.map((car) => (
-            <VehicleCard key={car.id} car={car} />
-          ))}
-        </div>
+        <>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredCars.slice(0, visibleCount).map((car) => (
+              <VehicleCard key={car.id} car={car} />
+            ))}
+          </div>
+          {filteredCars.length > visibleCount && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                className="revv-glass min-h-12 rounded-full px-6 text-sm font-semibold text-white transition hover:border-blue-400/50 hover:bg-blue-500/10"
+              >
+                Show more vehicles ({filteredCars.length - visibleCount} more)
+              </button>
+            </div>
+          )}
+        </>
       ) : (
-        <div className="rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+        <div className="revv-card rounded-3xl px-6 py-16 text-center">
           <div
-            className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-100 text-4xl"
+            className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-500"
             aria-hidden="true"
           >
-            🚘
+            <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M11 4a7 7 0 105.2 11.7L20 20M11 4a7 7 0 017 7" /></svg>
           </div>
 
-          <h3 className="mt-6 text-2xl font-black text-[#0B1628]">
+          <h3 className="mt-6 text-2xl font-semibold text-white">
             No matching vehicles
           </h3>
 
@@ -1294,7 +1303,7 @@ export default function CarSearch({
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-6 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-blue-500"
+              className="revv-btn-primary mt-6 rounded-xl px-6 py-3 text-sm font-semibold text-white"
             >
               Clear all filters
             </button>

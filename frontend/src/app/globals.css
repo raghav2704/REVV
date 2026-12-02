@@ -1,15 +1,99 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/* ===== REVV design tokens: one midnight theme across the whole site ===== */
 :root {
-  --background: #fafafa;
-  --foreground: #18181b;
+  --background: #060b14;
+  --foreground: #e8eef8;
+  --revv-surface: #0d1626;
+  --revv-surface-2: #111d31;
+  --revv-border: #ffffff14;
+  --revv-border-strong: #ffffff26;
+  --revv-muted: #8b98ad;
+  --revv-accent: #3d7bff;
+  --revv-accent-2: #22d3ee;
+  --revv-glow: 0 0 0 1px #3d7bff33, 0 18px 60px -18px #3d7bff66;
+  --revv-ease: cubic-bezier(.22, 1, .36, 1);
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
+  background:
+    radial-gradient(1200px 600px at 85% -10%, #1b3a7a2e, transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, #0e749024, transparent 60%),
+    var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
   margin: 0;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: #3d7bff55; color: #fff; }
+:focus-visible { outline: 2px solid #8fb4ff; outline-offset: 3px; }
+* { scrollbar-color: #2a3a55 transparent; }
+.tabular, .font-mono { font-variant-numeric: tabular-nums; }
+
+/* Reusable premium surfaces */
+.revv-glass {
+  background: linear-gradient(180deg, #ffffff0d, #ffffff05);
+  border: 1px solid var(--revv-border);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+.revv-card {
+  background: linear-gradient(180deg, #111d31, #0b1423);
+  border: 1px solid var(--revv-border);
+  box-shadow: 0 1px 0 #ffffff0a inset, 0 24px 48px -28px #000c;
+  transition: transform .5s var(--revv-ease), border-color .3s, box-shadow .5s var(--revv-ease);
+}
+.revv-card-hover:hover {
+  transform: translateY(-4px);
+  border-color: #3d7bff55;
+  box-shadow: 0 1px 0 #ffffff12 inset, var(--revv-glow);
+}
+.revv-gradient-text {
+  background: linear-gradient(100deg, #ffffff 10%, #a9c7ff 55%, #22d3ee 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.revv-price {
+  background: linear-gradient(100deg, #ffffff, #b9d2ff);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.revv-btn-primary {
+  background: linear-gradient(135deg, #3d7bff, #2563eb 60%, #1d4ed8);
+  box-shadow: 0 1px 0 #ffffff33 inset, 0 10px 30px -10px #3d7bffaa;
+  transition: transform .25s var(--revv-ease), box-shadow .25s, filter .25s;
+}
+.revv-btn-primary:hover { filter: brightness(1.08); box-shadow: 0 1px 0 #ffffff40 inset, 0 14px 40px -10px #3d7bffcc; }
+.revv-btn-primary:active { transform: translateY(1px); }
+.revv-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #7fa6ff; }
+.revv-demo-badge {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+  background: #fbbf24; color: #3b2300; font-size: 10px; font-weight: 800; letter-spacing: .08em;
+  padding: 4px 10px; box-shadow: 0 6px 20px -8px #fbbf24aa;
+}
+.revv-grid-bg {
+  background-image: linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+}
+
+/* Scroll-reveal: content is visible by default; JS only adds the animation. */
+@keyframes revv-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.revv-rise { animation: revv-rise .8s var(--revv-ease) both; }
+@keyframes revv-shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.revv-skeleton { background: linear-gradient(90deg, #111d31 25%, #1a2a45 50%, #111d31 75%); background-size: 200% 100%; animation: revv-shimmer 1.6s linear infinite; }
+@keyframes revv-ring-draw { from { stroke-dashoffset: var(--revv-ring-from); } }
+.revv-ring { animation: revv-ring-draw 1.1s var(--revv-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .revv-rise, .revv-skeleton, .revv-ring { animation: none; }
+  .revv-card, .revv-btn-primary { transition: none; }
+  .revv-card-hover:hover { transform: none; }
 }
 
 html { scroll-behavior: smooth; }
@@ -110,7 +194,10 @@ html { scroll-behavior: smooth; }
 @media (max-width: 759px) { .revv3d-controls { padding: 0 9px; } }
 
 /* Reference direction: fixed low skyline, original wet road, no opaque 3D road strip. */
-.revv3d-intro { display: none; }
+.revv3d-intro { top: 24%; width: min(560px, 88%); pointer-events: auto; transform: translateY(calc((1 - var(--hero-intro)) * -18px)); }
+.revv3d-intro .revv3d-actions { margin-top: 30px; }
+.revv3d[data-mode="static"] .revv3d-intro { display: none; }
+@media (max-width: 759px) { .revv3d-intro { top: 11%; } .revv3d-intro-title { font-size: 46px; } }
 .revv3d-copy { top: 20%; }
 .revv3d-shade { background: linear-gradient(90deg,#02081230,transparent 58%),linear-gradient(0deg,#02081288,transparent 24%,transparent 88%,#02081222); }
 .revv3d-fallback { background-image: url('/hero3d/reference-dusk-plate.webp'); background-position: center; }
@@ -131,3 +218,25 @@ html { scroll-behavior: smooth; }
   .revv3d-fallback { background-position: var(--revv-plate-x, 42%) center; }
   .revv3d[data-mode="static"] .revv3d-fallback { background-position: var(--revv-still-x, 42%) center; }
 }
+
+/* Pre-rendered drive video: framed like the plate, cropped like the still so the
+   parked car stays in view at every aspect ratio. */
+.revv3d-video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--revv-video-x, 50%) center; background: transparent; }
+
+/* ===== Cinematic hero film (HeroFilm.tsx) ===== */
+.revv-film { --film-intro: 1; --film-logo: 0; position: relative; height: calc(100svh - 69px); min-height: 560px; max-height: 1200px; overflow: hidden; isolation: isolate; color: #fff; background: #060b14; }
+.revv-film-video, .revv-film-still { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 60% center; }
+.revv-film-still { opacity: 0; transition: opacity .8s var(--revv-ease); }
+.revv-film[data-state="still"] .revv-film-still { opacity: 1; }
+.revv-film[data-state="still"] .revv-film-video { visibility: hidden; }
+.revv-film-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, #040a14cc 0%, #050c1888 32%, transparent 62%), linear-gradient(0deg, #040a14aa, transparent 26%, transparent 86%, #040a1444); }
+.revv-film .revv-film-intro { top: 24%; opacity: var(--film-intro); transform: translateY(calc((1 - var(--film-intro)) * -16px)); }
+.revv-film .revv-film-copy { opacity: var(--film-logo); transform: translateY(calc((1 - var(--film-logo)) * 24px)); }
+.revv-film .revv3d-bottom { bottom: 56px; }
+@media (max-width: 759px) {
+  .revv-film { height: calc(100svh - 69px); }
+  .revv-film-video, .revv-film-still { object-position: 42% center; }
+  .revv-film-shade { background: linear-gradient(180deg, #040a14dd 0%, #040a1466 46%, transparent 64%, #040a14cc 100%); }
+  .revv-film .revv-film-intro { top: 11%; }
+}
+@media (prefers-reduced-motion: reduce) { .revv-film .revv-film-intro, .revv-film .revv-film-copy { transform: none; } }

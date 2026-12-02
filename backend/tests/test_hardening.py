@@ -246,3 +246,39 @@ def test_reauthentication_rotates_presented_session(client,db):
     assert client.get('/api/v1/auth/me').status_code==200
     # A login must not revoke another account's unrelated session.
     assert client.get('/api/v1/auth/me',headers=headers('seller')).status_code==200
+
+
+def test_public_car_list_embeds_only_active_listing_photos(client, db):
+    from app.models import VehicleImage
+    db.add(VehicleImage(vehicle_id=1, filename="c" * 32 + ".jpg", position=1, is_cover=False))
+    db.add(VehicleImage(vehicle_id=1, filename="d" * 32 + ".jpg", position=0, is_cover=True))
+    db.commit()
+    data = client.get("/api/v1/cars").json()["data"]
+    by_id = {car["id"]: car for car in data}
+    assert 2 not in by_id  # draft listing and its photo stay private
+    assert [image["position"] for image in by_id[1]["images"]] == [0, 1]
+    assert by_id[3]["images"] == []
+    assert "a" * 32 not in str(data)
+
+
+SPECS = {"body_type": "Sedan", "fuel_type": "Petrol", "transmission": "Automatic"}
+BASE = {"make": "Toyota", "model": "Corolla", "year": 2022, "price_nzd": 20000, "mileage_km": 1000, "location": "Auckland"}
+
+
+def test_publishing_requires_key_specs_but_drafts_do_not(client):
+    response = client.post("/api/v1/cars", headers=headers("seller"), json=BASE)
+    assert response.status_code == 422 and "body type" in str(response.json())
+    assert client.post("/api/v1/cars", headers=headers("seller"), json={**BASE, "listing_status": "draft"}).status_code == 201
+    assert client.post("/api/v1/cars", headers=headers("seller"), json={**BASE, **SPECS}).status_code == 201
+
+
+def test_old_incomplete_listing_still_editable_but_cannot_lose_or_publish_without_specs(client, db):
+    # Fixture vehicle 1 is active with no specs (like older real listings).
+    assert client.patch("/api/v1/cars/1", headers=headers("seller"), json={"price_nzd": 24000}).status_code == 200
+    draft = client.post("/api/v1/cars", headers=headers("seller"), json={**BASE, "listing_status": "draft"}).json()
+    blocked = client.patch(f"/api/v1/cars/{draft['id']}", headers=headers("seller"), json={"listing_status": "active"})
+    assert blocked.status_code == 422
+    assert client.get(f"/api/v1/cars/{draft['id']}").status_code == 404  # still a draft
+    done = client.patch(f"/api/v1/cars/{draft['id']}", headers=headers("seller"), json={**SPECS, "listing_status": "active"})
+    assert done.status_code == 200
+    assert client.patch(f"/api/v1/cars/{draft['id']}", headers=headers("seller"), json={"fuel_type": None}).status_code == 422

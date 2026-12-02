@@ -9,7 +9,10 @@ from app.routes.vehicle_catalogue import router as vehicle_catalogue_router
 from app.routes.messaging import router as messaging_router
 from app.routes.deals import router as deals_router
 from app.routes.recommendations import router as recommendations_router
-from app.vehicle_spec_schemas import VehicleCreate, VehicleUpdate
+from app.routes.reports import router as reports_router
+from app.routes.saved_searches import router as saved_searches_router
+from app.routes.advisor import router as advisor_router
+from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
 
 from fastapi import (
     Depends,
@@ -65,6 +68,9 @@ app.include_router(vehicle_catalogue_router)
 app.include_router(messaging_router)
 app.include_router(deals_router)
 app.include_router(recommendations_router)
+app.include_router(reports_router)
+app.include_router(saved_searches_router)
+app.include_router(advisor_router)
 
 
 
@@ -512,7 +518,18 @@ def list_cars(
         .order_by(Vehicle.id)
     ).all()
 
-    data = [vehicle_to_dict(car) for car in cars]
+    # One bounded query for every listed car's photos, instead of the client
+    # requesting /images once per car. Only active (public) listings are here.
+    photos: dict[int, list] = {car.id: [] for car in cars}
+    if photos:
+        for image in db.scalars(
+            select(VehicleImage)
+            .where(VehicleImage.vehicle_id.in_(list(photos)))
+            .order_by(VehicleImage.vehicle_id, VehicleImage.position, VehicleImage.id)
+        ).all():
+            photos[image.vehicle_id].append(image_to_dict(image))
+
+    data = [{**vehicle_to_dict(car), "images": photos[car.id]} for car in cars]
 
     return {
         "data": data,
@@ -603,6 +620,7 @@ def update_car(
     updates = changes.model_dump(
         exclude_unset=True
     )
+    was_active = car.listing_status == "active"
 
     required_fields = {
         "make",
@@ -670,6 +688,17 @@ def update_car(
             status_code=422,
             detail=f"Updating {field} is not permitted",
         )
+
+    # Publishing (or removing a key spec from a published listing) needs body,
+    # fuel and transmission. Other edits to older incomplete listings still work.
+    publishing = updates.get("listing_status") == "active" and not was_active
+    clearing = any(field in PUBLISH_REQUIRED and value is None for field, value in updates.items())
+    if publishing or (clearing and car.listing_status == "active"):
+        try:
+            require_key_specs(car.listing_status, car)
+        except ValueError as error:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(error)) from None
 
     db.commit()
     db.refresh(car)
