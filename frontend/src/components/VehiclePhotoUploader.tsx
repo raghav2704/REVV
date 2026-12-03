@@ -1,6 +1,8 @@
 
 "use client";
 
+import RevvIcon from "@/components/RevvIcon";
+
 import {
   useEffect,
   useRef,
@@ -166,16 +168,18 @@ export default function VehiclePhotoUploader({
             : "border-white/20 bg-[#0b1424]"
         }`}
       >
-        <div className="text-4xl" aria-hidden="true">
-          📷
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/25 bg-blue-500/10 text-blue-300">
+          <RevvIcon name="camera" className="h-7 w-7" />
         </div>
 
         <h3 className="mt-4 text-xl font-bold text-white">
-          Drag & Drop Vehicle Photos
+          Add vehicle photos
         </h3>
 
+        {/* Phones can't drag files, so only desktop mentions it. */}
         <p className="mt-2 text-sm text-slate-400">
-          Or choose photos from your device
+          <span className="hidden sm:inline">Drag photos here, or choose them from your device</span>
+          <span className="sm:hidden">Take new photos or choose from your library</span>
         </p>
 
         <input

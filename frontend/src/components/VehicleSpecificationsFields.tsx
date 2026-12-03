@@ -1,6 +1,8 @@
 
 "use client";
 
+import { useState } from "react";
+
 export type VehicleSpecifications = {
   variant: string | null;
   body_type: string | null;
@@ -95,8 +97,14 @@ const ORIGINS = [
 const fieldClass =
   "w-full min-h-12 rounded-xl border border-[#30415D] bg-[#111E32] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-400 hover:border-blue-400/50 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50";
 
+// Same label style as the rest of the Sell form (SellCarForm.tsx).
 const labelClass =
-  "mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300";
+  "mb-2 block text-sm font-semibold text-slate-200";
+
+const OPTIONAL_KEYS = [
+  "drivetrain", "condition", "vehicle_origin", "exterior_colour",
+  "seats", "engine_cc", "wof_expiry", "registration_expiry",
+] as const;
 
 export default function VehicleSpecificationsFields({
   keySpecs,
@@ -104,6 +112,10 @@ export default function VehicleSpecificationsFields({
   onChange,
   disabled = false,
 }: Props) {
+  const [moreOpen, setMoreOpen] = useState(() =>
+    OPTIONAL_KEYS.some((key) => value[key] !== null && value[key] !== "")
+  );
+
   function update<K extends keyof VehicleSpecifications>(
     key: K,
     nextValue: VehicleSpecifications[K]
@@ -150,7 +162,7 @@ export default function VehicleSpecificationsFields({
         <label htmlFor={id} className={labelClass}>
           {label}
           {key_spec && (
-            <span className={`ml-2 normal-case tracking-normal ${keySpecs === "required" ? "text-amber-300" : "text-slate-400"}`}>
+            <span className={`ml-2 text-xs font-medium ${keySpecs === "required" ? "text-amber-300" : "text-slate-400"}`}>
               {keySpecs === "required" ? "· Required" : "· Needed to stay published"}
             </span>
           )}
@@ -242,6 +254,23 @@ export default function VehicleSpecificationsFields({
             TRANSMISSIONS
           )}
 
+          {/* Phones: optional details fold away so the required fields and
+              photos are not buried; open already if any have a value. */}
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls="spec-optional"
+            onClick={() => setMoreOpen((open) => !open)}
+            className="revv-press flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-slate-100 hover:border-blue-400/40 md:hidden"
+          >
+            <span>
+              More details <span className="font-normal text-slate-400">(optional)</span>
+              <span className="mt-0.5 block text-xs font-normal text-slate-400">Drivetrain, condition, colour, WOF and more</span>
+            </span>
+            <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-400 transition-transform motion-reduce:transition-none ${moreOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+          </button>
+
+          <div id="spec-optional" className={`${moreOpen ? "contents" : "hidden"} md:contents`}>
           {selectField(
             "spec-drivetrain",
             "Drivetrain",
@@ -383,6 +412,7 @@ export default function VehicleSpecificationsFields({
               }
               className={fieldClass}
             />
+          </div>
           </div>
         </div>
 

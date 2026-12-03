@@ -7,6 +7,7 @@ import InterpretationReview, {
 } from "./InterpretationReview";
 import CarAdvisor from "./CarAdvisor";
 import FinderInsights from "./FinderInsights";
+import RevvCarMark from "@/components/RevvCarMark";
 import RecommendationCard, {
   money,
   type RecommendationMatch as Match,
@@ -962,8 +963,9 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
               onToggle={(event) => setRefineOpen(event.currentTarget.open)}
               className="revv-card rounded-2xl p-5 sm:p-6"
             >
-              <summary className="cursor-pointer text-sm font-semibold">
+              <summary className="revv-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
                 03 / Refine your vehicle preferences
+                <svg viewBox="0 0 20 20" aria-hidden="true" className="revv-summary-chevron h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
               </summary>
               <p className="mb-5 mt-3 text-xs leading-6 text-slate-400">
                 Filters are preferences unless you select “Must have”. Budget is
@@ -1152,8 +1154,9 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
               {required("location", !!filters.location)}
             </details>
             <details className="revv-card rounded-2xl p-5 sm:p-6">
-              <summary className="cursor-pointer text-sm font-semibold">
+              <summary className="revv-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
                 04 / Fine-tune matching & exclusions
+                <svg viewBox="0 0 20 20" aria-hidden="true" className="revv-summary-chevron h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
               </summary>
               <p className="mt-3 text-xs leading-6 text-slate-400">
                 Importance changes ranking, never your hard limits. A weight
@@ -1457,11 +1460,9 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
           )}
           {!result ? (
             <div className="rounded-2xl border border-dashed border-[#31445f] bg-[#0d1c30] p-7 sm:p-10">
-              <div
-                className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/30 bg-blue-500/10 text-2xl text-blue-400"
-                aria-hidden="true"
-              >
-                ⌕
+              <div className="relative mb-6 -ml-2 w-fit">
+                <span aria-hidden="true" className="absolute inset-x-3 bottom-0 h-5 rounded-full bg-blue-500/20 blur-xl" />
+                <RevvCarMark size={96} motion="hover" />
               </div>
               <h3 className="text-xl font-semibold">
                 Less scrolling. Clearer trade-offs.

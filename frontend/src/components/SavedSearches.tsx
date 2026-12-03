@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import SignInRequired from "@/components/SignInRequired";
+import EmptyState from "@/components/EmptyState";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -63,18 +65,34 @@ export default function SavedSearches() {
           Your free-text descriptions are never saved.
         </p>
 
-        {state === "loading" && <div className="revv-skeleton mt-10 h-28 rounded-2xl" />}
-        {state === "login" && (
-          <div className="revv-card mt-10 rounded-2xl p-8">
-            <p className="text-slate-300">Log in to see your saved searches.</p>
-            <Link href="/login" className="revv-btn-primary mt-5 inline-flex rounded-xl px-5 py-3 text-sm font-semibold">Log in</Link>
+        {state === "loading" && (
+          <div className="mt-10 space-y-4" role="status">
+            <div className="revv-skeleton h-24 rounded-2xl" />
+            <div className="revv-skeleton h-24 rounded-2xl opacity-60" />
+            <span className="sr-only">Loading saved searches</span>
           </div>
         )}
-        {state === "error" && <p role="alert" className="mt-10 text-red-300">Saved searches couldn’t be loaded. Please try again.</p>}
+        {state === "login" && (
+          <div className="mt-10">
+            <SignInRequired what="your saved searches" detail="Save a Smart Car Finder search and REVV counts new matching listings for you." />
+          </div>
+        )}
+        {state === "error" && (
+          <div role="alert" className="revv-card mt-10 rounded-2xl">
+            <EmptyState
+              title="Saved searches couldn’t load"
+              detail="Check your connection, then reload the page."
+              action={<button type="button" onClick={() => window.location.reload()} className="revv-press inline-flex min-h-11 items-center rounded-xl border border-white/15 px-5 text-sm font-semibold hover:bg-white/5">Reload</button>}
+            />
+          </div>
+        )}
         {state === "ready" && searches?.length === 0 && (
-          <div className="revv-card mt-10 rounded-2xl p-8">
-            <p className="text-slate-300">No saved searches yet.</p>
-            <Link href="/ai-car-finder" className="revv-btn-primary mt-5 inline-flex rounded-xl px-5 py-3 text-sm font-semibold">Start a search ↗</Link>
+          <div className="revv-card mt-10 rounded-2xl">
+            <EmptyState
+              title="No saved searches yet"
+              detail="Run a Smart Car Finder search and tap “Save search”. New matching listings will be counted here."
+              action={<Link href="/ai-car-finder" className="revv-btn-primary inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold">Start a search</Link>}
+            />
           </div>
         )}
         {state === "ready" && searches && searches.length > 0 && (
