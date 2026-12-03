@@ -1,5 +1,6 @@
 "use client";
 
+import CarPlaceholder from "./CarPlaceholder";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -30,6 +31,7 @@ type Message = {
   filters?: Filters;
   provider?: "claude" | "rules";
   notice?: string | null;
+  suggestions?: string[];
 };
 
 const STARTERS = [
@@ -44,6 +46,29 @@ const QUERY_KEYS: Record<string, string> = {
   transmission: "trans", drivetrain: "drive", location: "loc", min_year: "year",
   max_mileage: "km", min_seats: "seats",
 };
+
+const PRIORITY_NAMES: Record<string, string> = {
+  sporty: "Sporty", reliability: "Reliability", efficiency: "Efficient", family: "Family",
+  luxury: "Luxury", running_costs: "Cheap to run",
+};
+
+/** What the advisor is currently working from, as short chips. */
+function profile(filters: Filters): string[] {
+  if (!filters) return [];
+  const chips: string[] = [];
+  if (typeof filters.max_budget === "number") chips.push(`Up to ${money(filters.max_budget)}`);
+  for (const key of ["body_type", "fuel_type", "transmission", "drivetrain", "location"])
+    if (typeof filters[key] === "string" && filters[key]) chips.push(String(filters[key]));
+  if (typeof filters.min_seats === "number") chips.push(`${filters.min_seats}+ seats`);
+  if (typeof filters.min_year === "number") chips.push(`${filters.min_year} or newer`);
+  if (typeof filters.max_mileage === "number") chips.push(`Under ${filters.max_mileage.toLocaleString("en-NZ")} km`);
+  for (const make of (filters.makes as string[] | undefined) ?? []) chips.push(make);
+  for (const make of (filters.exclude_makes as string[] | undefined) ?? []) chips.push(`No ${make}`);
+  for (const fuel of (filters.exclude_fuels as string[] | undefined) ?? []) chips.push(`No ${fuel.toLowerCase()}`);
+  for (const key of Object.keys((filters.priorities as Record<string, number> | undefined) ?? {}))
+    if (PRIORITY_NAMES[key]) chips.push(PRIORITY_NAMES[key]);
+  return chips;
+}
 
 const money = (value: number) =>
   new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD", maximumFractionDigits: 0 }).format(value);
@@ -154,6 +179,7 @@ export default function CarAdvisor() {
           filters: data.filters ?? null,
           provider: data.provider,
           notice: data.notice,
+          suggestions: data.suggestions ?? [],
         },
       ]);
       if (data.limit_reached) {
@@ -258,7 +284,7 @@ export default function CarAdvisor() {
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={card.photo_url} alt="" className="h-full w-full object-cover" loading="lazy" />
                           ) : (
-                            <span className="flex h-full items-center justify-center text-[10px] text-slate-500">No photo</span>
+                            <CarPlaceholder bodyType={card.body_type} compact caption="No photo" />
                           )}
                           {card.is_demo && (
                             <span className="absolute inset-x-0 bottom-0 bg-amber-300 py-0.5 text-center text-[8px] font-black tracking-wider text-amber-950">
@@ -279,6 +305,20 @@ export default function CarAdvisor() {
                   ))}
                 </ul>
               )}
+              {index === messages.length - 1 && !busy && (message.suggestions ?? []).length > 0 && (
+                <div className="flex flex-wrap gap-2" aria-label="Suggested next questions">
+                  {(message.suggestions ?? []).map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => void send(suggestion)}
+                      className="min-h-9 rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3.5 text-xs font-semibold text-cyan-100 transition hover:border-cyan-300/60 hover:bg-cyan-400/20"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ),
         )}
@@ -295,6 +335,16 @@ export default function CarAdvisor() {
       </div>
 
       <form onSubmit={submit} className="relative border-t border-white/10 p-4 sm:p-5">
+        {profile(lastFilters).length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="What the advisor is working from">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Working from</span>
+            {profile(lastFilters).map((chip) => (
+              <span key={chip} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
+                {chip}
+              </span>
+            ))}
+          </div>
+        )}
         {error && <p role="alert" className="mb-3 text-xs text-amber-200">{error}</p>}
         <div className="flex items-end gap-2">
           <label htmlFor="advisor-input" className="sr-only">Message the REVV advisor</label>

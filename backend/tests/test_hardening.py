@@ -143,11 +143,11 @@ def test_sql_and_html_payloads_are_stored_as_text(client,db):
 
 def test_production_configuration_fails_closed():
     import os,subprocess,sys
-    env=dict(os.environ,REVV_ENV='production',REVV_ALLOWED_ORIGINS='https://revv.example',REVV_ALLOWED_HOSTS='api.revv.example',REVV_RATE_LIMIT_PATH='/tmp/revv-test-limits.sqlite3')
+    env=dict(os.environ,REVV_ENV='production',REVV_ALLOWED_ORIGINS='https://revv.example',REVV_ALLOWED_HOSTS='api.revv.example',REVV_RATE_LIMIT_PATH='/tmp/revv-test-limits.sqlite3',REVV_PROXY_SECRET='p'*40)
     env.pop('REVV_COOKIE_SECURE',None)
     result=subprocess.run([sys.executable,'-c','from app.security import COOKIE_SECURE; assert COOKIE_SECURE'],env=env,capture_output=True)
     assert result.returncode==0
-    for changes in [{'REVV_COOKIE_SECURE':'false'},{'REVV_ALLOWED_ORIGINS':'*'},{'REVV_ALLOWED_ORIGINS':'http://revv.example'},{'REVV_ALLOWED_HOSTS':'*'}]:
+    for changes in [{'REVV_COOKIE_SECURE':'false'},{'REVV_ALLOWED_ORIGINS':'*'},{'REVV_ALLOWED_ORIGINS':'http://revv.example'},{'REVV_ALLOWED_HOSTS':'*'},{'REVV_PROXY_SECRET':''},{'REVV_PROXY_SECRET':'short'}]:
         result=subprocess.run([sys.executable,'-c','import app.security'],env={**env,**changes},capture_output=True)
         assert result.returncode!=0
 
@@ -208,10 +208,15 @@ def test_secure_cookie_flag_when_enabled(client,monkeypatch):
 
 def test_production_database_configuration_is_restricted():
     import os,subprocess,sys
-    env=dict(os.environ,REVV_ENV='production',REVV_COOKIE_SECURE='true',REVV_ALLOWED_ORIGINS='https://revv.example',REVV_ALLOWED_HOSTS='api.revv.example',REVV_RATE_LIMIT_PATH='/tmp/revv-test-limits.sqlite3')
-    for url in ['postgresql+psycopg://revv@db.example/revv','']:
+    env=dict(os.environ,REVV_ENV='production',REVV_COOKIE_SECURE='true',REVV_ALLOWED_ORIGINS='https://revv.example',REVV_ALLOWED_HOSTS='api.revv.example',REVV_RATE_LIMIT_PATH='/tmp/revv-test-limits.sqlite3',REVV_PROXY_SECRET='p'*40)
+    for url in ['postgresql+psycopg://revv@db.example/revv','','postgresql://revv@db.example/revv?sslmode=require']:
         result=subprocess.run([sys.executable,'-c','import app.database'],env={**env,'DATABASE_URL':url},capture_output=True)
         assert result.returncode!=0
+    # TLS without verification only when the private network is declared explicitly.
+    ok=subprocess.run([sys.executable,'-c','import app.database as d; assert d.DATABASE_URL.startswith("postgresql+psycopg://revv_app:")'],
+                      env={**env,'DATABASE_URL':'postgres://owner:x@dpg-internal/revv?sslmode=require','REVV_DB_PRIVATE_NETWORK':'1',
+                           'REVV_DB_APP_ROLE':'revv_app','REVV_DB_APP_PASSWORD':'y'*20},capture_output=True)
+    assert ok.returncode==0, ok.stderr
     code="""
 from app.database import reject_privileged_runtime_role
 class Connection:
@@ -282,3 +287,19 @@ def test_old_incomplete_listing_still_editable_but_cannot_lose_or_publish_withou
     done = client.patch(f"/api/v1/cars/{draft['id']}", headers=headers("seller"), json={**SPECS, "listing_status": "active"})
     assert done.status_code == 200
     assert client.patch(f"/api/v1/cars/{draft['id']}", headers=headers("seller"), json={"fuel_type": None}).status_code == 422
+
+
+def test_forwarded_client_ip_needs_the_proxy_secret(monkeypatch):
+    from starlette.requests import Request
+    from app import security
+
+    def request(headers):
+        return Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in headers.items()], "client": ("10.0.0.5", 1234)})
+
+    monkeypatch.setattr(security, "PROXY_SECRET", "s" * 40)
+    assert security.client_ip(request({"x-revv-client-ip": "203.0.113.9"})) == "10.0.0.5"
+    assert security.client_ip(request({"x-revv-client-ip": "203.0.113.9", "x-revv-proxy-key": "wrong"})) == "10.0.0.5"
+    assert security.client_ip(request({"x-revv-client-ip": "203.0.113.9", "x-revv-proxy-key": "s" * 40})) == "203.0.113.9"
+    assert security.client_ip(request({"x-revv-client-ip": "not-an-ip", "x-revv-proxy-key": "s" * 40})) == "10.0.0.5"
+    monkeypatch.setattr(security, "PROXY_SECRET", "")
+    assert security.client_ip(request({"x-revv-client-ip": "203.0.113.9", "x-revv-proxy-key": ""})) == "10.0.0.5"

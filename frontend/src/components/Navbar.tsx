@@ -201,7 +201,7 @@ export default function Navbar() {
 
               {/* ACCOUNT */}
 
-              <div className="flex items-center gap-2">
+              <Link href="/account" className="flex items-center gap-2 transition hover:opacity-90" aria-label="Your account">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-sm font-bold">
                   {user.full_name.charAt(0).toUpperCase()}
                 </div>
@@ -209,7 +209,7 @@ export default function Navbar() {
                 <span className="hidden max-w-32 truncate text-zinc-300 md:block">
                   {user.full_name.split(" ")[0]}
                 </span>
-              </div>
+              </Link>
 
               {/* LOGOUT */}
 

@@ -20,3 +20,4 @@ out/
 
 # Private authentication rate-limit state (not a user database backup)
 backend/.security/
+backend/.outbox/

@@ -1,5 +1,6 @@
 
 import io
+import os
 import logging
 import re
 import uuid
@@ -12,6 +13,8 @@ from app.routes.recommendations import router as recommendations_router
 from app.routes.reports import router as reports_router
 from app.routes.saved_searches import router as saved_searches_router
 from app.routes.advisor import router as advisor_router
+from app.routes.password_reset import router as password_reset_router
+from app.routes.account import router as account_router
 from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
 
 from fastapi import (
@@ -71,6 +74,8 @@ app.include_router(recommendations_router)
 app.include_router(reports_router)
 app.include_router(saved_searches_router)
 app.include_router(advisor_router)
+app.include_router(password_reset_router)
+app.include_router(account_router)
 
 
 
@@ -111,7 +116,8 @@ async def safe_internal_error(request, error):
 # --------------------------------------------------
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-UPLOAD_DIR = BACKEND_DIR / "uploads" / "vehicles"
+# REVV_UPLOAD_DIR points uploads at a persistent disk in production.
+UPLOAD_DIR = Path(os.getenv("REVV_UPLOAD_DIR", str(BACKEND_DIR / "uploads" / "vehicles")))
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 

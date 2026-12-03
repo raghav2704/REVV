@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.ai.advisor import AdvisorError, Turn, claude_turn, listing_cards, rules_turn
+from app.ai.advisor import AdvisorError, Turn, claude_turn, listing_cards, rules_turn, suggestions
 from app.ai.client import ClaudeUnavailable
 from app.ai.config import settings
 from app.ai.usage import BudgetExceeded
@@ -133,7 +133,7 @@ def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db), 
         fallback_reason = "error"
     if fallback_reason:
         db.rollback()
-        turn = rules_turn(db, payload.message, meta.get("filters"))
+        turn = rules_turn(db, payload.message, meta.get("filters"), meta.get("last_ids", []))
         turn.fallback_reason = fallback_reason
         # Keep the conversation continuous for Claude later: plain text, append-only.
         appended = [
@@ -144,6 +144,9 @@ def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db), 
 
     if turn.preferences is not None:
         meta["filters"] = turn.preferences
+    if turn.listing_ids:
+        meta["last_ids"] = turn.listing_ids
+    turn.suggestions = suggestions(meta.get("filters"), len(turn.listing_ids))
     # What the buyer saw, for restoring the chat after a reload (last 60 entries).
     meta["display"] = (meta.get("display", []) + [
         {"role": "user", "text": payload.message},
@@ -186,6 +189,7 @@ def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db), 
         "listings": listing_cards(db, turn.listing_ids),
         "filters": meta.get("filters"),
         "provider": turn.provider,
+        "suggestions": turn.suggestions,
         "notice": {
             "budget": "REVV’s AI is resting for today, so the quick matcher answered instead.",
             "error": "The AI advisor couldn’t answer just now, so the quick matcher answered instead.",
@@ -208,6 +212,10 @@ def history(conversation_id: uuid.UUID, request: Request, db: Session = Depends(
             item["listings"] = listing_cards(db, entry.get("listing_ids", []))
             item["provider"] = entry.get("provider")
         messages.append(item)
+    last = next((item for item in reversed(messages) if item["role"] == "advisor"), None)
+    if last is not None:
+        last["filters"] = meta.get("filters")
+        last["suggestions"] = suggestions(meta.get("filters"), len(last.get("listings", [])))
     return {"conversation_id": str(conversation_id), "messages": messages, "filters": meta.get("filters")}
 
 

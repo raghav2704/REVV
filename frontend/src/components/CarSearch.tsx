@@ -1,6 +1,7 @@
 
 "use client";
 
+import CarPlaceholder from "./CarPlaceholder";
 import { demoLabel } from "@/lib/demo";
 import Link from "next/link";
 import {
@@ -143,9 +144,13 @@ function coverPhoto(
 export function VehicleGallery({
   images,
   title,
+  bodyType,
+  make,
 }: {
   images: VehiclePhoto[];
   title: string;
+  bodyType?: string | null;
+  make?: string | null;
 }) {
   const sorted = useMemo(
     () =>
@@ -171,13 +176,8 @@ export function VehicleGallery({
 
   if (sorted.length === 0) {
     return (
-      <div className="flex aspect-video items-center justify-center rounded-2xl border border-white/10 bg-[#0b1423]">
-        <div className="text-center">
-          <svg viewBox="0 0 24 24" className="mx-auto h-12 w-12 text-slate-600" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 13l2-5a2 2 0 012-1h10a2 2 0 012 1l2 5v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18" /></svg>
-          <p className="mt-3 text-sm font-medium text-slate-500">
-            No vehicle photos available
-          </p>
-        </div>
+      <div className="aspect-[16/8] overflow-hidden rounded-2xl border border-white/10">
+        <CarPlaceholder bodyType={bodyType} make={make} caption="The seller hasn’t added photos yet" />
       </div>
     );
   }
@@ -285,10 +285,7 @@ function VehicleCard({ car }: { car: Car }) {
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none"
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#142641] to-[#08111F] text-slate-500">
-            <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 13l2-5a2 2 0 012-1h10a2 2 0 012 1l2 5v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18" /></svg>
-            <span className="text-xs font-medium">Photos coming soon</span>
-          </div>
+          <CarPlaceholder bodyType={car.body_type} make={car.make} />
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060b14] via-transparent to-transparent opacity-80" aria-hidden="true" />
         <span className="absolute left-3 top-3 rounded-lg bg-black/60 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">

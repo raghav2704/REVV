@@ -1,0 +1,106 @@
+# REVV private beta on Render (Blueprint). See docs/DEPLOYMENT.md.
+#
+#   revv-web  public Next.js site (beta-gated); proxies /api and /uploads to revv-api
+#   revv-api  private FastAPI service (not on the internet), photos on a persistent disk
+#   revv-db   PostgreSQL, internal-only
+#
+# Singapore is the closest Render region to New Zealand.
+# Secrets marked "sync: false" are entered in the Render dashboard on first creation.
+
+envVarGroups:
+  - name: revv-shared
+    envVars:
+      - key: REVV_PROXY_SECRET        # frontend -> backend trust for visitor IPs
+        generateValue: true
+
+databases:
+  - name: revv-db
+    region: singapore
+    plan: 0.1c-256mb
+    databaseName: revv
+    postgresMajorVersion: "17"
+    ipAllowList: []                   # internal connections only
+
+services:
+  - type: pserv
+    name: revv-api
+    runtime: python
+    region: singapore
+    plan: 0.5c-512mb
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt -r requirements-ai.txt
+    preDeployCommand: python scripts/setup_db.py
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port 10000
+    disk:
+      name: revv-data
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.9"
+      - key: PORT
+        value: "10000"
+      - key: REVV_ENV
+        value: production
+      - key: DATABASE_URL             # owner connection; the app swaps in the restricted role
+        fromDatabase:
+          name: revv-db
+          property: connectionString
+      - key: REVV_DB_PRIVATE_NETWORK
+        value: "1"
+      - key: REVV_DB_APP_ROLE
+        value: revv_app
+      - key: REVV_DB_APP_PASSWORD
+        generateValue: true
+      - key: REVV_INTERNAL_HOST
+        fromService:
+          name: revv-api
+          type: pserv
+          property: host
+      - key: REVV_ALLOWED_HOSTS        # the public host, e.g. revv-web.onrender.com
+        sync: false
+      - key: REVV_ALLOWED_ORIGINS      # the public origin, e.g. https://revv-web.onrender.com
+        sync: false
+      - key: REVV_RATE_LIMIT_PATH
+        value: /var/data/security/limits.sqlite3
+      - key: REVV_UPLOAD_DIR
+        value: /var/data/uploads/vehicles
+      - key: REVV_EMAIL_PROVIDER       # resend or postmark (production refuses anything else)
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: REVV_EMAIL_FROM           # e.g. REVV <no-reply@your-domain>, verified with the provider
+        sync: false
+      - key: REVV_PUBLIC_URL           # e.g. https://revv-web.onrender.com (used in reset links)
+        sync: false
+      - key: REVV_AI_PROVIDER          # switch to "claude" once the key below is set
+        value: rules
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: REVV_AI_DAILY_BUDGET_USD
+        value: "5"
+      - fromGroup: revv-shared
+
+  - type: web
+    name: revv-web
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: REVV_ENV
+        value: production
+      - key: REVV_API_ORIGIN
+        fromService:
+          name: revv-api
+          type: pserv
+          property: hostport
+      - key: REVV_BETA_CODE            # the private-beta access code you give testers
+        sync: false
+      - key: REVV_PUBLIC_URL           # e.g. https://revv-web.onrender.com
+        sync: false
+      - fromGroup: revv-shared

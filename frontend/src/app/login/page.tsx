@@ -176,6 +176,11 @@ export default function LoginPage() {
                   {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
+              <div className="mt-2 text-right">
+                <Link href="/forgot-password" className="text-xs font-semibold text-blue-400 hover:text-blue-300">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             {error && (

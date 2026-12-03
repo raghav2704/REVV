@@ -45,23 +45,7 @@ export default function SellPage() {
 
       {/* SELL FORM */}
       <section className="px-6 py-14 md:py-20">
-        <div className="mx-auto max-w-3xl">
-          <div className="mb-10 flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600/15 text-xl text-blue-400">
-              🚘
-            </div>
-
-            <div>
-              <h2 className="text-xl font-bold">
-                Create vehicle listing
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-400">
-                Complete the form below to continue.
-              </p>
-            </div>
-          </div>
-
+        <div className="mx-auto max-w-5xl">
           <SellCarForm />
         </div>
       </section>

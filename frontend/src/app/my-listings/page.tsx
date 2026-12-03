@@ -1,8 +1,11 @@
 
 "use client";
 
+import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+const SIGNED_OUT = "Please sign in to see your listings.";
 
 const API = "";
 
@@ -65,7 +68,7 @@ function extractCars(response: unknown): Vehicle[] {
 
 async function responseError(response: Response) {
   if (response.status === 401) {
-    throw new Error("Your session has expired. Please sign in again.");
+    throw new Error(SIGNED_OUT);
   }
 
   if (response.status === 403) {
@@ -384,6 +387,14 @@ export default function MyListingsPage() {
     } finally {
       setDeletingId(null);
     }
+  }
+
+  if (error === SIGNED_OUT) {
+    return (
+      <main className="min-h-screen bg-[#080f1c] px-5 py-16 text-white sm:px-8">
+        <SignInRequired what="your listings" detail="List a car in a few minutes, then manage photos, price and status here." />
+      </main>
+    );
   }
 
   return (

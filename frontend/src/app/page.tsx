@@ -1,3 +1,5 @@
+import { API_ORIGIN } from "@/lib/server-config";
+import { unstable_rethrow } from "next/navigation";
 import HeroFilm from "@/components/hero3d/HeroFilm";
 
 import Link from "next/link";
@@ -6,7 +8,7 @@ import CarSearch, {
   type VehiclePhoto,
 } from "@/components/CarSearch";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = API_ORIGIN;
 
 type MarketplaceResult = {
   cars: Car[];
@@ -42,6 +44,7 @@ async function getCars(): Promise<MarketplaceResult> {
 
     return { cars, error: false };
   } catch (error) {
+    unstable_rethrow(error); // Next's request-time signals are not failures
     console.error("REVV marketplace error:", error);
 
     return { cars: [], error: true };

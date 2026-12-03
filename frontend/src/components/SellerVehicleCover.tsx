@@ -34,7 +34,9 @@ function photoUrl(photo: Photo): string | null {
   }
 
   try {
-    const resolved = new URL(value, API);
+    // Relative photo paths ("/uploads/...") resolve against this site.
+    const base = API || (typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000");
+    const resolved = new URL(value, base);
 
     // Only display photos served by the local REVV app.
     const allowed = [
@@ -46,7 +48,8 @@ function photoUrl(photo: Photo): string | null {
       "http://localhost:3001",
     ];
 
-    return allowed.includes(resolved.origin)
+    const sameSite = typeof window !== "undefined" && resolved.origin === window.location.origin;
+    return sameSite || allowed.includes(resolved.origin)
       ? resolved.href
       : null;
   } catch {

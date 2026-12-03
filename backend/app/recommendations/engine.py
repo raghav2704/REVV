@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from app.recommendations.schemas import FinderRequest
+from app.recommendations.traits import estimate
 from app.recommendations.reference import (
     COMPATIBILITY,
     REFERENCE_CONFIDENCE,
@@ -34,6 +35,14 @@ LABELS = {
     "running_costs": "Running costs",
     "family": "Family practicality",
 }
+
+
+FAMILY_BODY = {"SUV": 1.0, "Wagon": 1.0, "People Mover": 1.0, "Van": 0.95, "Ute": 0.85, "Sedan": 0.8,
+               "Hatchback": 0.65, "Coupe": 0.3, "Convertible": 0.25}
+FAMILY_BODY_NOTE = {"SUV": "a practical family shape", "Wagon": "a practical family shape",
+                    "People Mover": "built for families", "Van": "roomy", "Ute": "practical but less family-focused",
+                    "Sedan": "fine for families", "Hatchback": "smaller for a family",
+                    "Coupe": "not family-focused", "Convertible": "not family-focused"}
 
 
 DEMO_SUFFIX = r"\s*[-–—]?\s*DEMO\s*[-–—]?\s*NOT\s+FOR\s+SALE\s*"
@@ -251,23 +260,35 @@ def rank(car, preferences: FinderRequest) -> Ranked:
             weight += WEIGHTS["min_seats"]
         if key == "family" and seats is not None:
             wanted = max(5, preferences.min_seats or 5)
+            body = car.body_type or next(iter(reference_values(car, "body_type", model_key) or []), None)
+            # Body style is a real practicality signal (boot, rear access); unknown isn't penalised much.
+            shape = FAMILY_BODY.get(body, 0.85)
+            value = seat_credit * shape if seats >= wanted else 0.0
+            shape_note = f"; a {body.lower()} is {FAMILY_BODY_NOTE.get(body, 'a reasonable family shape')}" if body else ""
             factor(
                 factor_name,
                 weight,
-                seat_credit if seats >= wanted else 0.0,
-                f"{seats} seats meet your family seating preference ({wanted}+){seat_note}; space and child-seat fit are not verified",
-                f"Only {seats} seats{seat_note}; your family seating preference is {wanted}+",
+                value,
+                f"{seats} seats meet your family seating preference ({wanted}+){seat_note}{shape_note}; space and child-seat fit are not verified",
+                (f"Only {seats} seats{seat_note}; your family seating preference is {wanted}+" if seats < wanted
+                 else f"{seats} seats{seat_note}{shape_note}; space and child-seat fit are not verified"),
                 seat_source,
-                "matched" if seats >= wanted else None,
+                "matched" if seats >= wanted and shape >= 0.8 else None,
             )
         else:
-            factor(
-                factor_name,
-                weight,
-                None,
-                f"{LABELS[key]} cannot be verified from the available listing specifications",
-                "",
-            )
+            value, basis = estimate(key, car, model_key)
+            if value is None:
+                factor(
+                    factor_name,
+                    weight,
+                    None,
+                    f"{LABELS[key]} cannot be verified from the available listing specifications",
+                    "",
+                )
+            else:
+                status = "matched" if value >= 0.65 else "unmet" if value <= 0.25 else "partial"
+                text = f"{LABELS[key]} (estimate): {basis}"
+                factor(factor_name, weight, value, text, text, "listing_estimate", status)
     return Ranked(
         car,
         round(earned / total_weight * 100, 1) if total_weight else 0.0,

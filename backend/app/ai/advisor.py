@@ -29,7 +29,11 @@ from app.ai.usage import BudgetExceeded, ensure_budget, record
 from app.models import Vehicle, VehicleImage
 from app.recommendations.engine import demo_listing, public_label
 from app.recommendations.followup import apply_follow_up
-from app.recommendations.insights import car_name, summarise
+from types import SimpleNamespace
+
+from app.recommendations.engine import model_key
+from app.recommendations.insights import car_name, compare, summarise
+from app.recommendations.traits import ESTIMATORS
 from app.recommendations.interpreter import RuleBasedPreferenceInterpreter
 from app.recommendations.schemas import FinderRequest
 from app.vehicle_spec_schemas import BodyType, Drivetrain, FuelType, Transmission
@@ -44,7 +48,8 @@ SYSTEM_PROMPT = """You are REVV's car advisor. REVV is a New Zealand car marketp
 How you work:
 - Use search_listings to find cars. Search before you recommend anything, and search again whenever the buyer changes what they want. A search needs a maximum budget in NZD; if the buyer hasn't given one, ask for it in one short question (you may suggest a typical range for what they describe).
 - Translate needs into filters: "family of five" means at least 5 seats and family priority; "mostly motorway" favours efficiency; "towing a boat" is not something listings record, so say so. Prefer soft preferences over hard limits unless the buyer insists.
-- Use get_listing when you need a listing's full details before advising on it.
+- Use get_listing when you need a listing's full details before advising on it, and compare_listings when the buyer is choosing between two or three cars.
+- Search results include estimates (efficiency, running costs, sportiness, luxury) worked out from listing facts such as fuel type, engine size, body and trim. Use them to explain fit, and call them estimates.
 - Before your final answer, call recommend_listings with the 1 to 4 best listing ids from your searches, best first. Only those listings are shown to the buyer as cards. Never mention a listing you haven't seen in a tool result in this conversation, and never invent prices, kilometres, specifications or availability.
 - If nothing fits, say so plainly and suggest the one change that would help most (budget, year, kilometres, body type).
 
@@ -122,6 +127,17 @@ TOOLS = [
         "strict": True,
     },
     {
+        "name": "compare_listings",
+        "description": "Side-by-side facts and plain-language trade-offs for 2 or 3 listings returned by your searches.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"listing_ids": {"type": "array", "items": {"type": "integer"}}},
+            "required": ["listing_ids"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
+    {
         "name": "recommend_listings",
         "description": "Choose which listings (1 to 4 ids from your searches, best first) are shown to the buyer as cards with your reply. Call once, just before your final answer.",
         "input_schema": {
@@ -150,6 +166,7 @@ class Turn:
     preferences: dict | None = None
     provider: str = "rules"
     fallback_reason: str | None = None
+    suggestions: list[str] = field(default_factory=list)
 
 
 class SearchInput(BaseModel):
@@ -176,6 +193,35 @@ class SearchInput(BaseModel):
 
 
 # ---------------------------------------------------------------- tools
+def estimates_for(car) -> dict:
+    """Plain estimates from listing facts; never condition or reliability."""
+    found = {}
+    for key, estimator in ESTIMATORS.items():
+        value, basis = estimator(car, model_key)
+        if value is not None:
+            # How well the car fits that priority (for running costs: strong = cheap to run).
+            found[key] = {"fit": "strong" if value >= 0.65 else "weak" if value <= 0.3 else "moderate", "basis": basis}
+    return found
+
+
+def compare_listings(db: Session, ids: list[int]) -> dict:
+    cars = [db.get(Vehicle, listing_id) for listing_id in ids]
+    cars = [car for car in cars if car is not None and car.listing_status == "active"]
+    rows = [{
+        "id": car.id, "car": car_name(car), "price_nzd": car.price_nzd, "year": car.year,
+        "mileage_km": car.mileage_km, "location": car.location, "body_type": car.body_type,
+        "fuel_type": car.fuel_type, "transmission": car.transmission, "drivetrain": car.drivetrain,
+        "seats": car.seats, "engine_cc": car.engine_cc, "is_demo": demo_listing(car), "estimates": estimates_for(car),
+    } for car in cars]
+    wrapped = [SimpleNamespace(car=car) for car in cars]
+    tradeoffs = [line for line in (compare(wrapped[0], other) for other in wrapped[1:]) if line]
+    if len(wrapped) == 3:
+        line = compare(wrapped[1], wrapped[2])
+        if line:
+            tradeoffs.append(line)
+    return {"listings": rows, "tradeoffs": tradeoffs}
+
+
 def run_search(db: Session, preferences: FinderRequest) -> tuple[dict, list[int]]:
     from app.routes.recommendations import find_matches  # avoids an import cycle
 
@@ -202,6 +248,7 @@ def run_search(db: Session, preferences: FinderRequest) -> tuple[dict, list[int]
             "matched": item.reasons[:4],
             "not_matched": item.unmet[:4],
             "unknown": item.unknown[:4],
+            "estimates": estimates_for(car),
         }
 
     insights = summarise(best, preferences)
@@ -226,6 +273,7 @@ def get_listing(db: Session, listing_id: int) -> dict | None:
     details["car"] = car_name(car)
     details["variant"] = public_label(car.variant) if car.variant else None
     details["is_demo"] = demo_listing(car)
+    details["estimates"] = estimates_for(car)
     description = (car.description or "")[:1500]
     details["seller_description"] = (
         f"<seller_description>{description}</seller_description>" if description else None
@@ -351,6 +399,14 @@ def _run_tool(db, name, raw_input, seen_ids, chosen):
             if details is None:
                 return "That listing is no longer active.", True, None
             return json.dumps(details, sort_keys=True, default=str), False, None
+        if name == "compare_listings":
+            ids = list(dict.fromkeys(int(value) for value in raw_input.get("listing_ids", [])))[:3]
+            if len(ids) < 2:
+                return "Give two or three listing ids to compare.", True, None
+            unknown = [value for value in ids if value not in seen_ids]
+            if unknown:
+                return f"These ids were not returned by your searches: {unknown}.", True, None
+            return json.dumps(compare_listings(db, ids), sort_keys=True, default=str), False, None
         if name == "recommend_listings":
             ids = [int(value) for value in raw_input.get("listing_ids", [])][:MAX_RECOMMENDED]
             unknown = [value for value in ids if value not in seen_ids]
@@ -370,27 +426,85 @@ NO_BUDGET = (
 )
 
 
-def rules_turn(db: Session, message: str, previous: dict | None) -> Turn:
+COMPARE = re.compile(r"\b(compare|comparison|vs\.?|versus|which (?:one|is better|should i))\b", re.I)
+
+
+def suggestions(filters: dict | None, shown: int) -> list[str]:
+    """Tappable next messages, phrased so both Claude and the free matcher understand them."""
+    if not filters or not filters.get("max_budget"):
+        return ["Under $20k, cheap to run", "Family SUV under $45k", "Ute for work under $55k"]
+    if shown == 0:
+        return ["A bit over budget is fine", "Any body type", "Any year"]
+    options = []
+    if shown >= 2:
+        options.append("Compare the top two")
+    options += ["Cheaper", "Newer"]
+    if not filters.get("fuel_type") and "Hybrid" not in (filters.get("exclude_fuels") or []):
+        options.append("Hybrids only")
+    elif not filters.get("max_mileage"):
+        options.append("Lower km")
+    return options[:4]
+
+
+def rules_compare(db: Session, last_ids: list[int], previous: dict | None) -> Turn:
+    if len(last_ids) < 2:
+        return Turn(reply="Search first, then I can compare the top results for you.", preferences=previous)
+    result = compare_listings(db, last_ids[:2])
+    rows = result["listings"]
+    lines = [f"{row['car']}: ${row['price_nzd']:,}, {row['mileage_km']:,} km, {row['fuel_type'] or 'fuel not listed'}"
+             + (" (demonstration listing, not for sale)" if row["is_demo"] else "") + "." for row in rows]
+    lines += result["tradeoffs"] or ["They're very similar on price, age and kilometres."]
+    for row in rows:
+        running = row["estimates"].get("running_costs")
+        if running:
+            level = {"strong": "likely low", "moderate": "moderate", "weak": "likely higher"}[running["fit"]]
+            lines.append(f"Running costs for the {row['car']}: {level} (estimate: {running['basis']}).")
+    return Turn(reply="\n".join(lines), listing_ids=[row["id"] for row in rows], preferences=previous)
+
+
+def rules_turn(db: Session, message: str, previous: dict | None, last_ids: list[int] | None = None) -> Turn:
     """Answer without a model: the description interpreter, follow-ups and insights."""
+    if COMPARE.search(message):
+        return rules_compare(db, last_ids or [], previous)
     if previous and previous.get("max_budget"):
         current = FinderRequest.model_validate({**previous, "text": ""})
         outcome = apply_follow_up(current, message)
         if not outcome.changes:
             # Maybe a fresh description rather than a change.
-            fresh = RuleBasedPreferenceInterpreter().interpret(message).inferred
-            if not fresh:
+            fresh_interpretation = RuleBasedPreferenceInterpreter().interpret(message)
+            fresh = fresh_interpretation.inferred
+            if not fresh and not fresh_interpretation.suggestions:
                 return Turn(
                     reply="I didn't catch a change there. Try “cheaper”, “newer”, “SUV only”, “no diesel” or a new budget.",
                     preferences=previous,
                 )
-            preferences = _from_inferred(fresh, previous)
+            preferences = _from_inferred(fresh, previous, fresh_interpretation.suggestions)
         else:
             preferences = FinderRequest.model_validate({**outcome.preferences, "text": "", "limit": SEARCH_RESULTS})
     else:
-        inferred = RuleBasedPreferenceInterpreter().interpret(message).inferred
+        interpretation = RuleBasedPreferenceInterpreter().interpret(message)
+        inferred = interpretation.inferred
         if not inferred.get("max_budget"):
-            return Turn(reply=NO_BUDGET)
-        preferences = _from_inferred(inferred, None)
+            # Remember what they told us so far; ask only for the missing budget.
+            partial = {k: v for k, v in inferred.items() if k not in ("mandatory",)}
+            partial = _with_exclusions({**(previous or {}), **partial}, interpretation.suggestions)
+            phrases = [item["phrase"] for item in interpretation.evidence]
+            # Drop phrases contained in longer ones ("family" inside "family of five").
+            understood = [p for p in dict.fromkeys(phrases) if not any(p != q and p in q for q in phrases)][:4]
+            if interpretation.suggestions.get("exclude_makes"):
+                understood.append("no " + (
+                    "European makes" if len(interpretation.suggestions["exclude_makes"]) > 3
+                    else ", ".join(interpretation.suggestions["exclude_makes"])
+                ))
+            for fuel in interpretation.suggestions.get("exclude_fuels", []):
+                understood.append(f"no {fuel.lower()}")
+            if understood:
+                return Turn(
+                    reply=f"Got it: {', '.join(understood)}. What's your maximum budget in NZ dollars?",
+                    preferences=partial,
+                )
+            return Turn(reply=NO_BUDGET, preferences=partial or None)
+        preferences = _from_inferred(inferred, previous, interpretation.suggestions)
     result, ids = run_search(db, preferences)
     lines = [result["summary"]]
     for item in result["results"][:3]:
@@ -407,8 +521,24 @@ def rules_turn(db: Session, message: str, previous: dict | None) -> Turn:
     )
 
 
-def _from_inferred(inferred: dict, previous: dict | None) -> FinderRequest:
+def _with_exclusions(data: dict, suggestions: dict) -> dict:
+    """In a chat, "nothing European" / "no diesel" is a direct instruction: apply it."""
+    makes_out = list(dict.fromkeys((data.get("exclude_makes") or []) + suggestions.get("exclude_makes", [])))[:12]
+    fuels_out = list(dict.fromkeys((data.get("exclude_fuels") or []) + suggestions.get("exclude_fuels", [])))
+    if makes_out:
+        data["exclude_makes"] = makes_out
+        lowered = {make.casefold() for make in makes_out}
+        data["makes"] = [make for make in data.get("makes") or [] if make.casefold() not in lowered]
+    if fuels_out:
+        data["exclude_fuels"] = fuels_out
+        if data.get("fuel_type") in fuels_out:
+            data["fuel_type"] = None
+    return data
+
+
+def _from_inferred(inferred: dict, previous: dict | None, suggestions: dict | None = None) -> FinderRequest:
     data = {**(previous or {}), **{k: v for k, v in inferred.items() if k != "mandatory"}}
+    data = _with_exclusions(data, suggestions or {})
     data["mandatory"] = inferred.get("mandatory", [])
     data["text"] = ""
     data["limit"] = SEARCH_RESULTS
