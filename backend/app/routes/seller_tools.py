@@ -4,6 +4,8 @@ GET  /api/v1/seller/analytics?days=30                     the caller's own portf
 GET  /api/v1/seller/listings/{id}/analytics?days=30       one listing (owner or admin)
 GET  /api/v1/seller/listings/{id}/pricing                  price guidance (owner or admin)
 POST /api/v1/seller/listings/{id}/description-draft        draft description (owner or admin)
+POST /api/v1/seller/inventory-review                        reprice / fix / hold review of the caller's stock
+POST /api/v1/seller/conversations/{id}/reply-draft          reply draft for the conversation's seller only
 
 Every route needs a signed-in session. Listing routes check ownership on the
 server (admins may inspect any listing), returning 404 for unknown listings and
@@ -16,7 +18,11 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.ai.inventory import review as inventory_review_for
+from app.ai.lead_reply import draft_reply
 
 from app.ai.listing_writer import write_description
 from app.analytics import metrics, pricing
@@ -126,4 +132,71 @@ def description_draft(
             "Draft only. Check every detail against the car, add anything you know that REVV doesn't "
             "record (service history, extras, condition), then save it to your listing."
         ),
+    }
+
+
+AI_NOTES = {
+    "off": None,
+    "budget": "REVV's AI has reached today's limit, so this uses the standard rules.",
+    "rejected": "The AI text didn't pass REVV's accuracy check, so this uses the standard rules.",
+    "error": "REVV's AI is unavailable right now, so this uses the standard rules.",
+}
+
+
+@router.post("/inventory-review")
+def inventory_review(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The caller's own active listings only (an admin reviews their own stock too)."""
+    verify_write_origin(request)
+    auth_rate_limit(request, "inventory_review_ip", 10, 60)
+    auth_rate_limit(request, "inventory_review_user", 30, 3600, identity=str(user.id))
+    result = inventory_review_for(db, user.id)
+    return {
+        "recommendations": result.recommendations,
+        "briefing": result.briefing,
+        "provider": result.provider,
+        "notice": AI_NOTES.get(result.fallback_reason or ""),
+        "summary": result.summary,
+        "disclaimer": (
+            "Suggestions from your own listing figures and estimates from comparable REVV asking prices. "
+            "REVV never changes your price: you decide."
+        ),
+    }
+
+
+@router.post("/conversations/{conversation_id}/reply-draft")
+def reply_draft(
+    conversation_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Only the conversation's seller may draft. Admins are not participants and
+    cannot read private messages here, matching the messaging routes."""
+    verify_write_origin(request)
+    auth_rate_limit(request, "reply_draft_ip", 20, 60)
+    auth_rate_limit(request, "reply_draft_user", 60, 3600, identity=str(user.id))
+    conversation = db.execute(
+        text("SELECT id, vehicle_id, buyer_id, seller_id FROM conversations WHERE id = :id"),
+        {"id": conversation_id},
+    ).mappings().first()
+    if conversation is None or user.id not in (conversation["buyer_id"], conversation["seller_id"]):
+        raise HTTPException(404, "Conversation not found")
+    if conversation["seller_id"] != user.id:
+        raise HTTPException(403, "Only the seller can draft replies in this conversation")
+    car = db.get(Vehicle, conversation["vehicle_id"])
+    if car is None:
+        raise HTTPException(404, "Vehicle not found")
+    draft = draft_reply(db, car, dict(conversation))
+    return {
+        "draft": draft.text,
+        "provider": draft.provider,
+        "notice": AI_NOTES.get(draft.fallback_reason or ""),
+        "topics": draft.topics,
+        "placeholders": draft.placeholders,
+        "review_required": True,
+        "guidance": "Draft only: nothing has been sent. Fill in anything in [brackets], check every detail, then send.",
     }

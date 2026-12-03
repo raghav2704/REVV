@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import MarketScatter, { type ScatterComparable } from "@/components/charts/MarketScatter";
 
-type Comparable = { id: number; title: string; year: number; mileage_km: number; price_nzd: number; is_demo: boolean };
+type Comparable = ScatterComparable;
 
 type Pricing = {
   available: boolean;
@@ -18,6 +19,8 @@ type Pricing = {
   mid_nzd?: number;
   high_nzd?: number;
   your_price_nzd?: number;
+  your_mileage_km?: number;
+  your_year?: number;
   position?: "below" | "within" | "above";
   difference_pct?: number;
   reasons?: string[];
@@ -133,6 +136,20 @@ function PricingTab({ listing }: { listing: ToolsListing }) {
         {pricing.position !== "within" && ` (${Math.abs(pricing.difference_pct ?? 0).toFixed(0)}% from the middle)`}.
       </p>
       <PriceRange pricing={pricing} />
+      {pricing.comparables && pricing.your_mileage_km !== undefined && (
+        <section className="mt-6" aria-label="Your price against comparable listings">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Market position</h3>
+          <MarketScatter
+            comparables={pricing.comparables}
+            yourPrice={pricing.your_price_nzd!}
+            yourKm={pricing.your_mileage_km}
+            yourYear={pricing.your_year!}
+            low={pricing.low_nzd!}
+            high={pricing.high_nzd!}
+            mid={pricing.mid_nzd!}
+          />
+        </section>
+      )}
       {pricing.uses_demo_listings && (
         <p className="mt-4 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           Includes demo listings, which are not for sale. Treat this as illustrative only.

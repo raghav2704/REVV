@@ -142,3 +142,8 @@ fallbacks, no plate/VIN/price/description sent, demo notice).
 - The comparable pool is read per request (capped at 20,000 active listings). Precompute or
   cache it if the marketplace grows large.
 - The older `GET /api/v1/deals/seller/overview` (Seller Studio) still counts signed-in views only.
+
+## Follow-on work
+
+Interactive charts (brush zoom, funnel, days on market, market scatter), the AI inventory review,
+lead-reply drafts and buyer AI are documented in [AI_DEALER_FEATURES.md](AI_DEALER_FEATURES.md).

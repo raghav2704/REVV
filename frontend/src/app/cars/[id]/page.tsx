@@ -7,6 +7,7 @@ import ReportListingButton from "@/components/ReportListingButton";
 import { notFound } from "next/navigation";
 import ContactSellerButton from "@/components/ContactSellerButton";
 import VehicleDealActions from "@/components/VehicleDealActions";
+import ListingAI from "@/components/ListingAI";
 
 import {
   VehicleGallery,
@@ -399,6 +400,8 @@ export default async function CarDetailsPage({
             )}
 
             {/* SIMILAR CARS — same transparent scoring as the Smart Car Finder */}
+            <ListingAI vehicleId={car.id} isDemo={isDemo} />
+
             {similar.length > 0 && (
               <section className="revv-card rounded-3xl p-6 sm:p-8" aria-labelledby="similar-heading">
                 <div className="flex flex-wrap items-end justify-between gap-3">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import AlertFromText from "@/components/AlertFromText";
 
 type Search = { id: number; name: string; query: string; checked_at: string; new_matches: number | null };
 
@@ -71,6 +72,7 @@ export default function SavedSearches() {
           </div>
         )}
         {state === "error" && <p role="alert" className="mt-10 text-red-300">Saved searches couldn’t be loaded. Please try again.</p>}
+        {state === "ready" && <AlertFromText onSaved={() => void load()} />}
         {state === "ready" && searches?.length === 0 && (
           <div className="revv-card mt-10 rounded-2xl p-8">
             <p className="text-slate-300">No saved searches yet.</p>
