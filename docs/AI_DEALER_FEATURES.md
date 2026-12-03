@@ -1,6 +1,7 @@
 # AI-first dealer analytics and buyer AI
 
-Status: built and tested locally on branch `ai-dealer-features` (3 Dec 2026), based on `dealer-analytics`.
+Status: built and tested locally on branch `ai-dealer-features` (round 1: 3 Dec 2026; round 2: 4 Dec 2026),
+based on `dealer-analytics`.
 No migration. No deploy. Builds on [SELLER_ANALYTICS.md](SELLER_ANALYTICS.md).
 
 Every AI feature works with no API key: Claude (`claude-opus-5-5`, effort `low`, server-side refusal
@@ -17,6 +18,9 @@ the complete rules-based answer is used and the UI says so.
 | Buyer funnel | Views → watchlist adds → enquiries → offers in the window, with step rates | Each bar focusable/hoverable with rate detail; "Zoom past views" rescales to the later stages (views bar marked off-scale); table view |
 | Days on market | Share of your active listings vs the rest of REVV in 0–7 … 90+ day bands, medians | Per-bar tooltips, arrow keys, table view |
 | Price vs the market (per listing) | Comparable listings by km (x) and price (y), your car as an orange diamond, the estimated range as a band | Toggle *adjusted to your car* / *asking prices*; nearest-point hover (28 px), arrow keys step through points, click/Enter opens a comparable; hollow = demo; table view. Also in the Price guidance panel |
+
+**Trend sparklines:** every row of the listing table (and each mobile card) shows a 14-day views
+sparkline (`views_daily_14d` in the portfolio response); its label and tooltip carry total, peak and today.
 
 **Drill-down:** the "Show" selector above the views chart, the "Charts" button on each listing row,
 or "See its charts" on an AI review card focuses one listing: its views (with price changes), its
@@ -56,6 +60,16 @@ Claude (optional) only writes a 2–4 sentence briefing from those results. The 
 if it contains any number not in the results, or banned claims (warranty, "will sell", "sell faster",
 "guarantee", …). REVV never changes a price.
 
+### Ask your dashboard (`POST /api/v1/seller/ask` `{question}` ≤300 chars)
+
+Plain-English questions about the seller's own figures, beside the inventory review. Rules
+understand: most/fewest views (7 or 30 days), watchers, enquiries, offers, photos; longest/shortest
+listed; highest/lowest price; listings with none of something; totals; "which are above the market";
+"offers waiting"; "which listings need fixing". They always return the ranked rows the UI draws as
+a bar list (direct labels), and each bar opens that listing's charts. Unknown questions get the
+example list. Claude (optional) phrases the answer from a compact JSON of the same figures, with the
+usual number and claim checks. Drafts are never counted; only the caller's own listings are used.
+
 ### Lead-reply drafts (`POST /api/v1/seller/conversations/{id}/reply-draft`)
 
 In Messages, the seller sees "✦ Draft a reply with REVV AI". The draft fills the message box and
@@ -74,6 +88,26 @@ price, viewing, history, km, WOF/rego, finance, trade-in, inspection, location).
 | Cost to own (listing page) | `GET /api/v1/cars/{id}/ownership-cost?km_per_year=2000–60000&years=1–5` | Rules only: fuel/charging (estimated from body, engine, fuel), RUC (diesel, EV, half for PHEV), rego, WOF, servicing band, tyres, insurance band, depreciation. Every assumption listed; constants at the top of `analytics/ownership.py` (Dec 2026 figures, update there) |
 | Natural-language alerts (Saved searches) | `POST /api/v1/saved-searches/interpret` `{text}` | Preview only: turns text into the existing saved-search filters (Claude interpreter if enabled and under the cap, else rules), shows chips and today's match count; the buyer saves with the existing `POST /api/v1/saved-searches`. Alerts exclude demo listings. The alert name is built from the filters, never the typed text |
 
+### Smarter comparisons (`POST /api/v1/cars/compare-insight` `{vehicle_ids: 2–3, km_per_year, years}`)
+
+Inside the Smart Car Finder's "Compare vehicles" dialog, a REVV AI panel shows each car's estimated
+yearly cost to own as one bar on a shared scale, split into running costs and depreciation (hover or
+focus a segment; table view), who leads on asking price, estimated yearly cost, running costs, km,
+year and seats (measures where every car ties are left out), per-car strengths and watch-outs from
+recorded fields (expired or unknown WOF, missing fuel/transmission/seats, demo), and a summary.
+Kilometres a year and years of ownership are adjustable. Claude's summary is rejected for numbers
+not in the results or for "better car", "good deal", "reliable" and similar claims. Demo listings are
+always called out as not for sale. Fetched only while the dialog is open; signed-out buyers see a
+sign-in prompt and the existing facts table.
+
+## AI spend metering for the finder
+
+The Smart Car Finder's Claude interpreter now reports usage through a hook. `app/ai/metered.py`
+returns the rules interpreter when Claude is off or today's cap is reached (with a visible note), and
+otherwise a Claude interpreter whose usage is recorded (`feature=finder_interpreter`, or
+`alert_interpreter` for alerts). Used by `/recommendations/cars`, `/recommendations/interpret`,
+`/recommendations/follow-up` and `/saved-searches/interpret`. Behaviour with Claude off is unchanged.
+
 ## Security
 
 Every new route needs a session and is rate limited per user (and per IP for writes); writes call
@@ -86,6 +120,8 @@ Every new route needs a session and is rate limited per user (and per IP for wri
 | `POST /cars/{id}/ask` | Active listings; drafts only for owner or admin (others 404) | 30/min IP, 40/h user |
 | `GET /cars/{id}/ownership-cost` | Same visibility as /ask | 120/min user |
 | `POST /saved-searches/interpret` | Any signed-in user; saves nothing | 20/min IP, 60/h user |
+| `POST /seller/ask` | Caller's own listings only | 20/min IP, 60/h user |
+| `POST /cars/compare-insight` | Same visibility as /ask (active, or own/admin drafts) | 20/min IP, 60/h user |
 | `GET /seller/analytics`, `/listings/{id}/analytics`, `/pricing` | Unchanged; responses gained `funnel`, `days_on_market`, `price_history`, `adjusted_price_nzd` | Unchanged |
 
 Prompts treat questions, buyer messages and listing titles as untrusted data. No prompt or answer
@@ -93,11 +129,13 @@ content is logged; usage logs carry counts only.
 
 ## Code
 
-- Backend: `app/ai/grounded.py` (shared Claude call + grounding), `app/ai/listing_qa.py`,
+- Backend: `app/ai/grounded.py` (shared Claude call + grounding), `app/ai/dashboard_qa.py`,
+  `app/ai/compare.py`, `app/ai/metered.py`, `app/ai/listing_qa.py`,
   `app/ai/inventory.py`, `app/ai/lead_reply.py`, `app/analytics/market.py`,
   `app/analytics/ownership.py`, `app/routes/buyer_ai.py`, additions to `app/routes/seller_tools.py`,
   `app/analytics/metrics.py`, `app/analytics/pricing.py`.
-- Frontend: `components/charts/` (chartKit, FunnelChart, DaysOnMarketChart, MarketScatter),
+- Frontend: `components/charts/` (chartKit, FunnelChart, DaysOnMarketChart, MarketScatter, Sparkline),
+  `components/seller/DashboardAsk.tsx`, `components/CompareInsight.tsx` (in `VehicleComparison.tsx`),
   `components/seller/ViewsChart.tsx` (brush + markers), `components/seller/InventoryReview.tsx`,
   `components/ListingAI.tsx`, `components/AlertFromText.tsx`, `components/ReplyDraftButton.tsx`,
   `lib/api.ts`; pages `seller-studio/performance`, `cars/[id]`, `messages`, `saved-searches`.
@@ -115,8 +153,16 @@ round-trips through `preferences_from_query` and saves nothing, reply drafts nev
 reprice rules, briefing grounding, funnel window, days-on-market split/demo exclusion, unreliable
 medians never cited, price history and scatter fields.
 
-Run: `backend/.venv/bin/python backend/tests/run_security.py`. Result 3 Dec 2026: all pass except
-`test_advisor.py::test_daily_budget_cap_stops_model_calls`, which already failed on `bc620d2`/`dealer-analytics`.
+`backend/tests/test_ai_round_two.py` (18 tests): session/origin on the new routes, dashboard answers
+use only the caller's listings, compare visibility and validation, rate limit, every dashboard intent
+(drafts never counted), totals and unknown questions, Claude grounding for both, compare leaders and
+watch-outs, demo handling, sparkline series, and finder metering (cap respected, usage recorded,
+off by default).
+
+Run: `backend/.venv/bin/python backend/tests/run_security.py`. Result 4 Dec 2026: all 336 pass.
+`test_advisor.py::test_daily_budget_cap_stops_model_calls` used to fail for part of each NZ day (it
+inserted the spend row under `CURRENT_DATE AT TIME ZONE 'UTC'`, not the UTC day the cap reads); the
+test now uses the same day key.
 
 ## Verified in the browser
 
@@ -124,13 +170,11 @@ Against an isolated copy of the local DB (`revv_ai_preview`, seeded with fiction
 SALE" listings and fictional accounts), at 1366 px and 375 px: dashboard KPIs, AI review cards,
 drill-down with price markers, brush zoom and tooltip, funnel scale toggle, days-on-market chart,
 market scatter, listing Q&A and cost to own, reply draft (Send blocked until placeholders filled),
-and alert preview and save. No horizontal overflow at 375 px. `revv_db` was not written.
+and alert preview and save. Round 2: ask-your-dashboard answers, bar drill-down, sparklines, and the
+finder comparison panel. No horizontal overflow at 375 px. `revv_db` was not written.
 
 ## Limitations and follow-ups
 
-- The existing `ClaudePreferenceInterpreter` (finder) doesn't record usage in `ai_usage_daily`; the
-  alert route checks the cap before using it, but its spend isn't counted. Worth routing it through
-  `app/ai/grounded.py`/`usage.record`.
 - TCO uses broad NZ averages, not real economy data, insurance quotes or service history.
 - Inventory review and funnel are per account (no dealer organisations yet).
 - With today's mostly-demo local data, real listings rarely have 3 comparables, so the scatter and

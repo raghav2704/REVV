@@ -195,7 +195,8 @@ def test_provider_error_falls_back_without_partial_turn(client, db, claude):
 
 def test_daily_budget_cap_stops_model_calls(client, db, claude):
     fake = claude(daily_budget_usd=1.0)
-    db.execute(text("INSERT INTO ai_usage_daily(day, cost_usd) VALUES (CURRENT_DATE AT TIME ZONE 'UTC', 2)"))
+    # Same day key the cap uses (UTC); CURRENT_DATE AT TIME ZONE 'UTC' differed for part of each NZ day.
+    db.execute(text("INSERT INTO ai_usage_daily(day, cost_usd) VALUES (:day, 2)"), {"day": usage_module.today()})
     db.commit()
     data = chat(client, "under $30k").json()
     assert fake.requests == []

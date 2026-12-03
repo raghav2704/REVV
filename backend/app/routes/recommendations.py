@@ -10,6 +10,8 @@ from app.database import SessionLocal
 from app.models import Vehicle, VehicleImage
 from app.security import auth_rate_limit
 from app.recommendations.schemas import FinderRequest
+from app.ai.config import settings as ai_settings
+from app.ai.metered import metered_interpreter
 from app.recommendations.interpreter import get_interpreter
 from app.recommendations.followup import apply_follow_up
 from app.recommendations.insights import summarise
@@ -63,8 +65,18 @@ def bounded_rows(db, query):
         ) from None
 
 
-def interpret_request(payload):
-    interpretation = get_interpreter().interpret(payload.text)
+def _interpreter(db):
+    """Spend-capped and usage-recorded when a database session is available."""
+    if db is None or not ai_settings().claude_enabled:
+        return get_interpreter(), None
+    return metered_interpreter(db)
+
+
+def interpret_request(payload, db=None):
+    interpreter, cap_note = _interpreter(db) if payload.text.strip() else (get_interpreter(), None)
+    interpretation = interpreter.interpret(payload.text)
+    if cap_note:
+        interpretation.notes.insert(0, cap_note)
     explicit = {
         key: value
         for key, value in payload.model_dump().items()
@@ -133,11 +145,15 @@ class InterpretRequest(BaseModel):
 
 
 @router.post("/interpret")
-def interpret_text(payload: InterpretRequest, request: Request):
-    """Preview what the rules understood. No database access, nothing stored."""
+def interpret_text(payload: InterpretRequest, request: Request, db: Session = Depends(get_db)):
+    """Preview what the rules understood. Nothing stored (the database is only
+    used for the shared AI spend cap when Claude is enabled)."""
     auth_rate_limit(request, "car_finder_interpret_ip", 60, 60)
     try:
-        interpretation = get_interpreter().interpret(payload.text)
+        interpreter, cap_note = _interpreter(db)
+        interpretation = interpreter.interpret(payload.text)
+        if cap_note:
+            interpretation.notes.insert(0, cap_note)
     except ValueError:
         raise HTTPException(
             503,
@@ -169,7 +185,7 @@ class FollowUpRequest(BaseModel):
 
 
 @router.post("/follow-up")
-def follow_up(payload: FollowUpRequest, request: Request):
+def follow_up(payload: FollowUpRequest, request: Request, db: Session = Depends(get_db)):
     """Apply a conversational change ("cheaper, no diesel") to the current search.
 
     Returns the updated preferences and a plain-language list of every change, so
@@ -182,7 +198,7 @@ def follow_up(payload: FollowUpRequest, request: Request):
         # an "in Auckland" in the description). The client clears the description.
         current = payload.current
         if current.text:
-            current, _, _ = interpret_request(current)
+            current, _, _ = interpret_request(current, db)
         outcome = apply_follow_up(
             current, payload.text, payload.shown_years, payload.shown_mileages
         )
@@ -389,7 +405,7 @@ def recommend_cars(
 ):
     auth_rate_limit(request, "car_finder_ip", 30, 60)
     try:
-        preferences, interpretation, notes = interpret_request(payload)
+        preferences, interpretation, notes = interpret_request(payload, db)
         inferred = interpretation.inferred
     except ValidationError:
         raise HTTPException(

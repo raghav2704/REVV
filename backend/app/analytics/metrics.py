@@ -94,6 +94,30 @@ def views_series(db: Session, ids: list[int], today: date, days: int) -> list[di
     ]
 
 
+SPARK_DAYS = 14
+
+
+def daily_views_by_listing(db: Session, ids: list[int], today: date, days: int = SPARK_DAYS) -> dict[int, list[int]]:
+    """Views per day for each listing over the last `days` days, oldest first (sparklines)."""
+    result = {vid: [0] * days for vid in ids}
+    if not ids:
+        return result
+    statement = text("""
+        WITH v AS (
+            SELECT vehicle_id, viewed_on FROM vehicle_view_events WHERE vehicle_id IN :ids
+            UNION ALL
+            SELECT vehicle_id, viewed_on FROM vehicle_anon_view_events WHERE vehicle_id IN :ids
+        )
+        SELECT vehicle_id, viewed_on, COUNT(*) AS n FROM v
+        WHERE viewed_on > :today - :days GROUP BY vehicle_id, viewed_on
+    """).bindparams(bindparam("ids", expanding=True))
+    for row in db.execute(statement, {"ids": ids, "today": today, "days": days}):
+        index = days - 1 - (today - row.viewed_on).days
+        if 0 <= index < days:
+            result[row.vehicle_id][index] = int(row.n)
+    return result
+
+
 def _counts(db: Session, ids: list[int]) -> dict[str, dict[int, dict]]:
     return {
         "watchers": _grouped(db, "SELECT vehicle_id, COUNT(*) AS n FROM vehicle_watchlists WHERE vehicle_id IN :ids GROUP BY vehicle_id", ids),
@@ -262,8 +286,10 @@ def portfolio(db: Session, owner_id: int, days: int) -> dict:
     today = nz_today(db)
     metrics = listing_metrics(db, rows, today)
     positions = price_positions(db, rows)
+    sparks = daily_views_by_listing(db, [row["id"] for row in rows], today)
     for item in metrics:
         item["price_position"] = _position_summary(positions.get(item["vehicle_id"]))
+        item["views_daily_14d"] = sparks.get(item["vehicle_id"], [0] * SPARK_DAYS)
     active = [item for item in metrics if item["listing_status"] == "active"]
     known_days = [item["days_listed"] for item in active if item["days_listed"] is not None]
     total_views = sum(item["views_total"] for item in metrics)
