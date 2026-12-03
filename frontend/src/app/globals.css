@@ -75,12 +75,17 @@ body {
 .revv-nav-link { position: relative; display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: #d4d4d8; transition: color .2s var(--revv-ease); }
 .revv-nav-link:hover, .revv-nav-link[aria-current="page"] { color: #fff; }
 .revv-nav-link[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 6px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #3d7bff, #22d3ee); }
-@media (min-width: 768px) { .revv-nav-menu:not(.revv-nav-menu-xl) .revv-nav-link { min-height: 0; } .revv-nav-menu:not(.revv-nav-menu-xl) .revv-nav-link[aria-current="page"]::after { bottom: -6px; } }
-@media (min-width: 1280px) { .revv-nav-menu-xl .revv-nav-link { min-height: 0; } .revv-nav-menu-xl .revv-nav-link[aria-current="page"]::after { bottom: -6px; } }
+@media (min-width: 768px) { .revv-nav-menu:not(.revv-nav-menu-wide) .revv-nav-link { min-height: 0; } .revv-nav-menu:not(.revv-nav-menu-wide) .revv-nav-link[aria-current="page"]::after { bottom: -6px; } }
+@media (min-width: 1024px) { .revv-nav-menu-wide .revv-nav-link { min-height: 0; } .revv-nav-menu-wide .revv-nav-link[aria-current="page"]::after { bottom: -6px; } }
 .revv-badge { display: inline-flex; min-width: 1.25rem; height: 1.25rem; align-items: center; justify-content: center; border-radius: 999px; background: #2563eb; padding: 0 .375rem; font-size: 10px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
 /* Press feedback for any tappable surface that opts in. */
 .revv-press { transition: transform .15s var(--revv-ease), background-color .2s, border-color .2s, color .2s; }
 .revv-press:active { transform: scale(.97); }
+/* <details> with our own chevron instead of the browser's triangle. */
+.revv-summary::-webkit-details-marker { display: none; }
+.revv-summary-chevron { transition: transform .25s var(--revv-ease); }
+details[open] > .revv-summary .revv-summary-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .revv-summary-chevron { transition: none; } }
 .revv-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #7fa6ff; }
 .revv-demo-badge {
   display: inline-flex; white-space: nowrap; align-items: center; gap: 6px; border-radius: 999px;

@@ -2,6 +2,8 @@
 "use client";
 
 import Link from "next/link";
+import RevvLoader from "@/components/RevvLoader";
+import EmptyState from "@/components/EmptyState";
 import AdminReports from "@/components/AdminReports";
 import { useCallback, useEffect, useState } from "react";
 
@@ -167,29 +169,27 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#080e18] p-16 text-center text-white">
-        Checking administrator permissions...
+      <main className="min-h-[70vh] px-6 text-white">
+        <RevvLoader label="Checking administrator access" />
       </main>
     );
   }
 
   if (!authorized) {
     return (
-      <main className="min-h-screen bg-[#080e18] px-6 py-24 text-center text-white">
-        <h1 className="text-4xl font-black">
-          Administrator Access Required
-        </h1>
-
-        <p className="mt-4 text-red-300">
-          {error}
-        </p>
-
-        <Link
-          href="/"
-          className="mt-8 inline-block rounded-xl bg-blue-600 px-6 py-3 font-semibold"
-        >
-          Return to REVV
-        </Link>
+      <main className="mx-auto flex min-h-[70vh] max-w-xl items-center px-5 py-16 text-white">
+        <div className="revv-card w-full rounded-3xl">
+          <h1 className="sr-only">Administrator access required</h1>
+          <EmptyState
+            title="Administrators only"
+            detail={error || "This area is for REVV administrators."}
+            action={
+              <Link href="/" className="revv-btn-primary inline-flex min-h-11 items-center rounded-xl px-6 text-sm font-semibold">
+                Return to REVV
+              </Link>
+            }
+          />
+        </div>
       </main>
     );
   }

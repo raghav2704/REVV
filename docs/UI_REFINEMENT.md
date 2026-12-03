@@ -91,10 +91,58 @@ Each item fixes something seen in the before screenshots, not a restyle.
   (`ui-refinement-test@example.com`, user id 5). It has no listings, messages or offers, so the
   populated states of those pages were not re-screenshotted.
 
+## Round 2 (4 December 2026)
+
+First merged the updated `car-finder-2.1-hero-composition` (dealer analytics, beta, account, privacy and
+terms pages) into this branch. One conflict: the header's avatar now links to the new `/account` page.
+
+![Round 2 on phones](refinement-2026-12/round2-mobile.jpg)
+
+**Header: account menu.** Your account, My listings, Saved searches, Admin dashboard (admins only) and
+Log out moved into a menu under the avatar. The signed-in header is now one row from **1024 px** up
+(it was 1280 px after round 1, and two rows before that). Admins no longer risk a second row, because
+their extra link is in the menu. On phones the same links stay listed in the menu, with 44 px targets.
+The menu closes on Escape (focus goes back to the avatar), on an outside click and on navigation.
+Verified in headless Chrome.
+
+![Account menu](refinement-2026-12/round2-account-menu.jpg)
+
+**Sell form**
+- On phones the eight optional spec fields (drivetrain, condition, origin, colour, seats, engine,
+  WOF, registration) fold behind "More details (optional)". The section starts open if any of them
+  already has a value, so nothing is hidden when editing. Desktop is unchanged. The phone page went from
+  5,047 px to 4,407 px.
+- One label style across the form: step 2 used uppercase labels and step 1 sentence case; both are now
+  sentence case.
+- The photo drop zone said "Drag & Drop" on phones, which can't drag files. Phones now see "Take new
+  photos or choose from your library". The 📷 emoji became the line icon.
+
+**Other pages**
+- **Saved searches:** the signed-out state now uses the shared sign-in card; empty and error states use
+  `EmptyState` (the error one has a Reload button); loading shows two skeleton rows with screen-reader text.
+- **Admin:** "Checking administrator permissions..." on a bare page became the car loader; the access
+  denied screen is a card in the site style instead of a red headline.
+- **AI Car Finder:** the "03 / Refine" and "04 / Fine-tune" sections use a chevron that turns when
+  open, instead of the browser's ▶ triangle, with a 44 px row. The empty-shortlist placeholder uses the
+  car mark instead of a ⌕ glyph.
+- Register: the last `zinc-500` line from the merge raised to `zinc-400`.
+
+**Checked and left as is:** account, privacy, terms, forgot/reset password and the beta gate render well
+at 375 px and 1440 px with no overflow. `seller-studio/performance/` and `components/seller/` still have
+some `slate-500` text, but I left them alone because the dealer-features session owns them.
+
+**Verification (round 2):** tsc, eslint and `next build` clean. Headless Chrome at 375 and 1440 px on
+sell, AI car finder, saved searches (signed in and out), admin, account, beta, privacy, terms,
+forgot/reset password and seller performance: no horizontal overflow, and no console errors on the finder,
+sell, offers and home. Header measured at 1440, 1280, 1024 and 900 px. Built-in browser: the finder's
+sections open and the chevron turns.
+
 ## Not done / follow-ups
 
-- Admins get one more header link (Admin Dashboard); at exactly 1280 px that may wrap. Grouping the
-  account links into an avatar menu would fix it for good.
-- The Sell form is long on phones (about 6 screens); splitting it into steps is a bigger change.
+- The listing edit page (`/my-listings/[id]/edit`) wasn't screenshotted: the test account has no
+  listings, and creating one would put a fake car in the shared dev marketplace. It reuses the same
+  spec fields, so it gets the fold and label fixes.
+- Splitting the Sell form into separate steps is still open; the fold covers the worst of the length.
 - Home and the AI car finder still use a mix of `#111E32`-style hex surfaces and the `revv-card`
   token; consolidating them is cosmetic and was left alone.
+- The beta gate page shows the full header, whose links just lead back to the gate.

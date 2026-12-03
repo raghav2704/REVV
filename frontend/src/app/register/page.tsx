@@ -217,7 +217,7 @@ export default function RegisterPage() {
               {loading ? "Creating Account..." : "Create Account"}
             </button>
 
-            <p className="text-center text-xs leading-5 text-zinc-500">
+            <p className="text-center text-xs leading-5 text-zinc-400">
               By creating an account you agree to the{" "}
               <Link href="/terms" className="text-blue-400 hover:text-blue-300">Terms of use</Link> and{" "}
               <Link href="/privacy" className="text-blue-400 hover:text-blue-300">Privacy policy</Link>.
