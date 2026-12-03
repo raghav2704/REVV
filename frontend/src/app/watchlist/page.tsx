@@ -3,6 +3,8 @@
 
 import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
+import RevvLoader from "@/components/RevvLoader";
+import EmptyState from "@/components/EmptyState";
 import { useEffect, useState } from "react";
 
 const API = "";
@@ -133,25 +135,19 @@ export default function WatchlistPage() {
             <SignInRequired what="your watchlist" detail="Save cars you like and REVV keeps them here, with price changes and status at a glance." />
           </div>
         ) : loading ? (
-          <p className="mt-10 text-slate-400">
-            Loading your saved vehicles...
-          </p>
+          <RevvLoader className="mt-6" label="Loading your watchlist" />
         ) : cars.length === 0 ? (
-          <div className="mt-9 rounded-3xl border border-white/10 bg-[#111E32] p-12 text-center">
-            <p className="text-4xl">♡</p>
-            <h2 className="mt-4 text-xl font-bold">
-              Your watchlist is empty
-            </h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Save vehicles you’re interested in to see them here.
-            </p>
-
-            <Link
-              href="/#explore"
-              className="mt-6 inline-block rounded-xl bg-blue-600 px-6 py-3 font-bold"
-            >
-              Explore Cars
-            </Link>
+          <div className="revv-card mt-9 rounded-3xl">
+            <EmptyState
+              className="py-14"
+              title="Your watchlist is empty"
+              detail="Tap “Save to Watchlist” on any car and it will wait for you here."
+              action={
+                <Link href="/#explore" className="revv-btn-primary inline-flex min-h-11 items-center rounded-xl px-6 text-sm font-semibold">
+                  Explore cars
+                </Link>
+              }
+            />
           </div>
         ) : (
           <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

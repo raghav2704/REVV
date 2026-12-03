@@ -337,7 +337,7 @@ export default function CarAdvisor() {
       <form onSubmit={submit} className="relative border-t border-white/10 p-4 sm:p-5">
         {profile(lastFilters).length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="What the advisor is working from">
-            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Working from</span>
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Working from</span>
             {profile(lastFilters).map((chip) => (
               <span key={chip} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
                 {chip}
@@ -362,7 +362,7 @@ export default function CarAdvisor() {
             rows={1}
             maxLength={1000}
             placeholder={messages.length ? "Ask a follow-up, e.g. “anything newer?”" : "What do you need a car for?"}
-            className="max-h-36 min-h-12 flex-1 resize-none rounded-2xl border border-white/10 bg-[#081426] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-blue-400 focus:outline-none"
+            className="max-h-36 min-h-12 flex-1 resize-none rounded-2xl border border-white/10 bg-[#081426] px-4 py-3 text-sm text-white placeholder:text-slate-400 focus:border-blue-400 focus:outline-none"
           />
           <button
             type="submit"
@@ -372,7 +372,7 @@ export default function CarAdvisor() {
             Send
           </button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span>
             Answers use live REVV listings only. Check every car yourself and get a pre-purchase inspection.
             {aiOn ? " Powered by Claude." : ""}

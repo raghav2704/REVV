@@ -3,6 +3,8 @@
 
 import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
+import RevvLoader from "@/components/RevvLoader";
+import EmptyState from "@/components/EmptyState";
 import {
   useCallback,
   useEffect,
@@ -427,6 +429,13 @@ export default function MessagesPage() {
     setSelectedId(id);
     setError("");
 
+    // Phones stack the panes: bring the opened conversation into view.
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      window.requestAnimationFrame(() =>
+        document.getElementById("revv-conversation")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })
+      );
+    }
+
     const url = new URL(window.location.href);
     url.searchParams.set("conversation", String(id));
 
@@ -492,9 +501,7 @@ export default function MessagesPage() {
         )}
 
         {loading ? (
-          <div className="rounded-2xl bg-[#111E32] p-12 text-center text-slate-300">
-            Loading your inbox...
-          </div>
+          <RevvLoader label="Loading your inbox" />
         ) : !account ? (
           <SignInRequired what="your messages" detail="Chat with buyers and sellers about a car, all in one place." />
         ) : (
@@ -520,17 +527,11 @@ export default function MessagesPage() {
 
               <div className="max-h-[650px] overflow-y-auto">
                 {threads.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <p className="text-4xl">💬</p>
-
-                    <p className="mt-3 font-semibold">
-                      No conversations yet
-                    </p>
-
-                    <p className="mt-2 text-sm text-slate-400">
-                      Your buyer and seller enquiries will appear here.
-                    </p>
-                  </div>
+                  <EmptyState
+                    title="No conversations yet"
+                    detail="Your buyer and seller enquiries will appear here."
+                    action={<Link href="/#explore" className="revv-press inline-flex min-h-11 items-center rounded-xl border border-white/15 px-5 text-sm font-semibold hover:border-blue-400/50 hover:bg-white/5">Explore cars</Link>}
+                  />
                 ) : (
                   threads.map((thread) => {
                     const active = thread.id === selectedId;
@@ -591,7 +592,7 @@ export default function MessagesPage() {
                               {thread.last_message || "Start chatting"}
                             </p>
 
-                            <p className="mt-2 text-[11px] text-slate-500">
+                            <p className="mt-2 text-[11px] text-slate-400">
                               {dayLabel(thread.updated_at)}
                             </p>
                           </div>
@@ -606,19 +607,15 @@ export default function MessagesPage() {
             {/* CONVERSATION WINDOW */}
 
             <section
-              className={`${panelClass} flex min-h-[600px] flex-col`}
+              id="revv-conversation"
+              className={`${panelClass} ${selected ? "flex" : "hidden lg:flex"} min-h-[600px] scroll-mt-24 flex-col`}
             >
               {!selected ? (
-                <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
-                  <p className="text-5xl">🚘</p>
-
-                  <h2 className="mt-4 text-xl font-bold">
-                    Welcome to REVV Messages
-                  </h2>
-
-                  <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">
-                    Choose a conversation to start messaging.
-                  </p>
+                <div className="flex flex-1 items-center justify-center">
+                  <EmptyState
+                    title="Pick a conversation"
+                    detail="Choose a conversation from your inbox to read and reply."
+                  />
                 </div>
               ) : (
                 <>
@@ -778,7 +775,7 @@ export default function MessagesPage() {
                           rows={2}
                           disabled={sending}
                           placeholder={`Write a message to ${otherName}...`}
-                          className="w-full resize-none rounded-xl border border-white/15 bg-[#0B1628] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                          className="w-full resize-none rounded-xl border border-white/15 bg-[#0B1628] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500"
                         />
                       </div>
 
@@ -793,7 +790,7 @@ export default function MessagesPage() {
                       </button>
                     </form>
 
-                    <p className="mt-3 text-xs text-slate-500">
+                    <p className="mt-3 text-xs text-slate-400">
                       Stay safe: verify the vehicle and seller
                       before making payments or deposits.
                     </p>

@@ -77,7 +77,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
           />
         </div>
       ))}
-      <p className="text-xs text-zinc-500">At least 8 characters, with a letter and a number. You’ll be signed out on other devices.</p>
+      <p className="text-xs text-zinc-400">At least 8 characters, with a letter and a number. You’ll be signed out on other devices.</p>
       {error && <div role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>}
       <button type="submit" disabled={busy} className="w-full rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-500 disabled:opacity-50">
         {busy ? "Saving…" : "Change password"}

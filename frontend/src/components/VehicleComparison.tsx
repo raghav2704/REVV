@@ -143,7 +143,7 @@ export default function VehicleComparison({
           <table className="w-full min-w-[600px] border-collapse text-left text-xs leading-6">
             <thead>
               <tr>
-                <th scope="col" className="w-36 p-3 text-slate-500">
+                <th scope="col" className="w-36 p-3 text-slate-400">
                   Criterion
                 </th>
                 {matches.map((item) => (

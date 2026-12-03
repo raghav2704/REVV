@@ -325,7 +325,8 @@ export default async function CarDetailsPage({
             </p>
           </div>
 
-          <div className="revv-glass rounded-2xl px-6 py-4 text-right">
+          {/* Below lg the price card follows the photos directly, so this would repeat it. */}
+          <div className="revv-glass hidden rounded-2xl px-6 py-4 text-right lg:block">
             <p className="text-xs text-slate-400">Asking price</p>
             <p className="revv-price tabular text-3xl font-semibold tracking-tight sm:text-4xl">{price}</p>
             {isDemo && <p className="mt-1 text-[11px] font-semibold text-amber-300">Demonstration only — not for sale</p>}
@@ -334,20 +335,24 @@ export default async function CarDetailsPage({
 
         {/* MAIN LAYOUT */}
 
+        {/* Phones: photos, then price and actions, then the details (the left column
+            dissolves into the grid with display: contents so items can be reordered). */}
         <div className="mt-9 grid items-start gap-8 lg:grid-cols-3">
-          <div className="space-y-8 lg:col-span-2">
+          <div className="contents lg:col-span-2 lg:block lg:space-y-8">
             {/* VEHICLE PHOTO GALLERY */}
 
-            <VehicleGallery
-              images={images}
-              title={title}
-              bodyType={car.body_type}
-              make={car.make}
-            />
+            <div className="order-1 min-w-0">
+              <VehicleGallery
+                images={images}
+                title={title}
+                bodyType={car.body_type}
+                make={car.make}
+              />
+            </div>
 
             {/* VEHICLE SPECIFICATIONS */}
 
-            <section className="rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-8">
+            <section className="order-3 rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-8">
               <div className="mb-7">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-400">
                   VEHICLE PROFILE
@@ -383,7 +388,7 @@ export default async function CarDetailsPage({
             {/* SELLER DESCRIPTION */}
 
             {car.description?.trim() && (
-              <section className="rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-8">
+              <section className="order-3 rounded-3xl border border-white/10 bg-[#0E1A2C] p-6 shadow-xl sm:p-8">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-400">
                   MORE ABOUT THIS VEHICLE
                 </p>
@@ -400,7 +405,7 @@ export default async function CarDetailsPage({
 
             {/* SIMILAR CARS — same transparent scoring as the Smart Car Finder */}
             {similar.length > 0 && (
-              <section className="revv-card rounded-3xl p-6 sm:p-8" aria-labelledby="similar-heading">
+              <section className="revv-card order-3 rounded-3xl p-6 sm:p-8" aria-labelledby="similar-heading">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <p className="revv-eyebrow">You might also like</p>
@@ -435,7 +440,7 @@ export default async function CarDetailsPage({
                     );
                   })}
                 </ul>
-                <p className="mt-4 text-[11px] leading-5 text-slate-500">
+                <p className="mt-4 text-[11px] leading-5 text-slate-400">
                   Matched on price band, model, body, fuel, transmission and year from listing data. Fit is not a quality judgement.
                 </p>
               </section>
@@ -444,7 +449,7 @@ export default async function CarDetailsPage({
 
           {/* RIGHT SIDEBAR */}
 
-          <aside className="lg:sticky lg:top-6">
+          <aside className="order-2 lg:sticky lg:top-24 lg:order-none">
             <div className="revv-card rounded-3xl p-6 sm:p-7">
               {/* ASKING PRICE */}
 
@@ -455,6 +460,7 @@ export default async function CarDetailsPage({
               <p className="mt-2 break-words text-4xl font-black tracking-tight text-blue-300">
                 {price}
               </p>
+              {isDemo && <p className="mt-2 text-xs font-semibold text-amber-300">Demonstration listing — not for sale</p>}
 
               {/* VEHICLE SUMMARY */}
 

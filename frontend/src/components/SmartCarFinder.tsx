@@ -164,7 +164,7 @@ const LOCATIONS = [
   "Invercargill",
 ];
 const input =
-  "w-full rounded-xl border border-[#31445f] bg-[#0b1729] px-3.5 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20 disabled:opacity-50";
+  "w-full rounded-xl border border-[#31445f] bg-[#0b1729] px-3.5 py-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20 disabled:opacity-50";
 const label = "mb-2 block text-xs font-semibold tracking-wide text-slate-300";
 const FILTER_NAMES: Record<Filter, string> = {
   makes: "Manufacturer",
@@ -780,7 +780,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
               <div className="grid grid-cols-2 gap-3">
                 <label className={label}>
                   Minimum NZD{" "}
-                  <span className="font-normal text-slate-500">(optional)</span>
+                  <span className="font-normal text-slate-400">(optional)</span>
                   <input
                     aria-label="Minimum budget NZD"
                     type="number"
@@ -821,7 +821,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                 />
                 <span>
                   Show near matches up to 10% above budget
-                  <span className="block text-[10px] text-slate-500">
+                  <span className="block text-[11px] text-slate-400">
                     Always separate from your within-budget results.
                   </span>
                 </span>
@@ -881,7 +881,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                   in “Refine your vehicle preferences”.
                 </p>
               )}
-              <p className="mt-2 text-[10px] leading-5 text-slate-500">
+              <p className="mt-2 text-[11px] leading-5 text-slate-400">
                 Read by REVV’s free, private rules unless AI interpretation
                 has been switched on, in which case results say so. Ranking
                 always uses transparent rules. Your description isn’t stored.
@@ -928,7 +928,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                         <span className="block text-xs font-semibold">
                           {item.label}
                         </span>
-                        <span className="mt-1 block text-[10px] text-slate-500">
+                        <span className="mt-1 block text-[11px] text-slate-400">
                           {item.detail}
                         </span>
                       </span>
@@ -1271,7 +1271,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                   </label>
                 ))}
               </div>
-              <p className="mt-3 text-[10px] leading-5 text-slate-500">
+              <p className="mt-3 text-[11px] leading-5 text-slate-400">
                 Unknown fuel entries are excluded too, since their fuel cannot
                 be guaranteed. Preferred and excluded choices must not conflict.
               </p>
@@ -1294,7 +1294,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
               </span>
               <span aria-hidden="true">{loading ? "◌" : "↗"}</span>
             </button>
-            <p className="text-center text-[10px] text-slate-500">
+            <p className="text-center text-[11px] text-slate-400">
               No account needed. Only active, public REVV listings.
             </p>
           </fieldset>
@@ -1350,7 +1350,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
           </div>
           {result && (result.matches.length > 0 || result.near_matches.length > 0) && (
             <div className="mb-5 flex flex-wrap items-center gap-2" aria-label="Refine results">
-              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Refine</span>
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Refine</span>
               {([
                 ["cheaper", "↓ Cheaper"],
                 ["newer", "↑ Newer"],
@@ -1386,7 +1386,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                   maxLength={300}
                   placeholder="e.g. cheaper, no diesel, automatic only"
                   autoComplete="off"
-                  className="min-h-11 flex-1 rounded-xl border border-white/10 bg-[#081426] px-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-400 focus:outline-none"
+                  className="min-h-11 flex-1 rounded-xl border border-white/10 bg-[#081426] px-4 text-sm text-white placeholder:text-slate-400 focus:border-blue-400 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -1476,7 +1476,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                   <p className="text-xs font-semibold text-blue-200">
                     Hard limits stay hard
                   </p>
-                  <p className="mt-2 text-xs leading-6 text-slate-500">
+                  <p className="mt-2 text-xs leading-6 text-slate-400">
                     Budget and “Must have” filters control eligibility.
                   </p>
                 </div>
@@ -1484,7 +1484,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
                   <p className="text-xs font-semibold text-blue-200">
                     Every match has a reason
                   </p>
-                  <p className="mt-2 text-xs leading-6 text-slate-500">
+                  <p className="mt-2 text-xs leading-6 text-slate-400">
                     See matches, compromises and missing evidence.
                   </p>
                 </div>
@@ -1618,7 +1618,7 @@ export default function SmartCarFinder({ initial = {} }: { initial?: Record<stri
               )}
             </>
           )}
-          <p className="mt-7 max-w-2xl text-[11px] leading-6 text-slate-500">
+          <p className="mt-7 max-w-2xl text-[11px] leading-6 text-slate-400">
             Listing information is supplied by sellers and isn’t independently
             verified by this tool. Check condition, specification and
             suitability yourself. Demonstration listings are clearly marked and

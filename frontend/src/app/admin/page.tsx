@@ -325,7 +325,7 @@ export default function AdminPage() {
                             className="h-16 w-24 rounded-lg object-cover"
                           />
                         ) : (
-                          <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-white/5 text-xs text-slate-500">
+                          <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-white/5 text-xs text-slate-400">
                             No Photo
                           </div>
                         )}

@@ -89,7 +89,7 @@ export default function SavedSearches() {
                         {search.new_matches} new {search.new_matches === 1 ? "match" : "matches"}
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-500">No new matches</span>
+                      <span className="text-xs text-slate-400">No new matches</span>
                     )}
                   </div>
                   <p className="mt-2 flex flex-wrap gap-1.5">

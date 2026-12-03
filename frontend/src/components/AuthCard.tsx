@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import RevvCarMark from "@/components/RevvCarMark";
 
 /* Shared shell for the small account pages (forgot / reset password). */
 export const authInputClass =
@@ -18,6 +19,7 @@ export default function AuthCard({ eyebrow, title, intro, children }: {
           ← Back to sign in
         </Link>
         <div className="mt-6 rounded-3xl border border-white/10 bg-[#0b1420] p-8 shadow-2xl">
+          <RevvCarMark size={76} motion="intro" className="-ml-1 mb-4" />
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-blue-400">{eyebrow}</p>
           <h1 className="mt-3 text-3xl font-black tracking-tight">{title}</h1>
           <p className="mt-2 text-sm leading-6 text-zinc-400">{intro}</p>

@@ -62,7 +62,7 @@ export default function RepaymentEstimate({ price }: { price: number }) {
           <p className="text-xs leading-5 text-slate-400">Enter the interest rate you’ve been offered to see an estimate.</p>
         )}
       </div>
-      <p className="mt-3 text-[10px] leading-4 text-slate-500">
+      <p className="mt-3 text-[11px] leading-4 text-slate-400">
         Estimate only, before fees. Not a finance offer or financial advice. REVV doesn’t arrange finance;
         check the actual cost with your lender.
       </p>
