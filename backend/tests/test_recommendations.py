@@ -111,30 +111,25 @@ def test_hard_constraints_are_enforced(client, options):
 
 
 def test_unknown_specs_not_invented():
-    result = rank(
-        car(seats=None),
-        FinderRequest(
-            max_budget=30000,
-            priorities={
-                "reliability": 3,
-                "sporty": 2,
-                "efficiency": 2,
-                "luxury": 1,
-                "running_costs": 2,
-                "family": 3,
-            },
-        ),
-    )
-    assert len(result.unknown) == 6
-    assert (
-        result.score == result.coverage
-        and result.known_fit == 100
-        and result.coverage < 100
-    )
-    assert not any("reliable" in reason.lower() for reason in result.reasons)
-    assert not rank(
-        car(), FinderRequest(max_budget=30000, priorities={"family": 2})
-    ).unknown
+    priorities = {"reliability": 3, "sporty": 2, "efficiency": 2, "luxury": 1, "running_costs": 2, "family": 3}
+    result = rank(car(seats=None), FinderRequest(max_budget=30000, priorities=priorities))
+    # Reliability is never estimated; family needs seats, which this listing lacks.
+    assert len(result.unknown) == 2
+    assert any("Reliability" in item for item in result.unknown)
+    assert not any("reliab" in reason.lower() for reason in result.reasons + result.unmet)
+    # Efficiency, running costs, sportiness and luxury are estimates from listing facts, and say so.
+    estimated = [row for row in result.breakdown if row["source"] == "listing_estimate"]
+    assert {row["criterion"] for row in estimated} == {"efficiency", "running_costs", "sporty", "luxury"}
+    assert all("(estimate)" in row["explanation"] for row in estimated)
+    assert all(row["fit_percent"] <= 85 for row in estimated)  # never full confidence
+    # Hybrid fuel is the evidence for efficiency.
+    efficiency = next(row for row in estimated if row["criterion"] == "efficiency")
+    assert "Hybrid" in efficiency["explanation"]
+    # With no fuel, engine, body or drivetrain facts, nothing is estimated.
+    bare = car(seats=None, fuel_type=None, body_type=None, drivetrain=None, make="Unknownmake", model="Thing")
+    bare_result = rank(bare, FinderRequest(max_budget=30000, priorities={"efficiency": 2, "sporty": 2, "running_costs": 2}))
+    assert len(bare_result.unknown) == 3
+    assert not rank(car(), FinderRequest(max_budget=30000, priorities={"family": 2})).unknown
 
 
 def test_scoring_consistent_normalized_and_prioritized():

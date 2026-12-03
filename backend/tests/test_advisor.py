@@ -195,7 +195,7 @@ def test_provider_error_falls_back_without_partial_turn(client, db, claude):
 
 def test_daily_budget_cap_stops_model_calls(client, db, claude):
     fake = claude(daily_budget_usd=1.0)
-    db.execute(text("INSERT INTO ai_usage_daily(day, cost_usd) VALUES (CURRENT_DATE AT TIME ZONE 'UTC', 2)"))
+    db.execute(text("INSERT INTO ai_usage_daily(day, cost_usd) VALUES (:day, 2)"), {"day": usage_module.today()})
     db.commit()
     data = chat(client, "under $30k").json()
     assert fake.requests == []
@@ -278,3 +278,44 @@ def test_history_restores_visible_chat_only(client, claude):
     assert [c["id"] for c in data["messages"][1]["listings"]] == [1]
     assert "tool_use" not in str(data) and "search_listings" not in str(data)
     assert client.get(f"/api/v1/advisor/{cid}", headers=headers("outsider")).status_code == 404
+
+
+# ---------------------------------------------------------------- comparison, estimates, suggestions
+def test_claude_compare_tool_only_for_searched_listings(client, db, claude):
+    db.execute(text("UPDATE vehicles SET fuel_type = 'Hybrid', engine_cc = 1798 WHERE id IN (1, 3)"))
+    db.execute(text("UPDATE vehicles SET price_nzd = 22000, year = 2019 WHERE id = 3"))
+    db.commit()
+    fake = claude(
+        response("tool_use", tool("compare_listings", {"listing_ids": [1, 3]}, "t0")),
+        response("tool_use", tool("search_listings", {"max_budget": 30000}, "t1")),
+        response("tool_use", tool("compare_listings", {"listing_ids": [1, 3]}, "t2")),
+        response("end_turn", text_block("Here is the comparison.")),
+    )
+    chat(client, "compare two corollas under 30k")
+    refused = fake.requests[1]["messages"][-1]["content"][0]
+    assert refused["is_error"] is True  # before any search, nothing can be compared
+    compared = fake.requests[3]["messages"][-1]["content"][0]
+    assert "is_error" not in compared
+    assert "costs $3,000 less" in compared["content"] and '"estimates"' in compared["content"]
+
+
+def test_search_results_include_labelled_estimates(client, db, claude):
+    db.execute(text("UPDATE vehicles SET fuel_type = 'Electric' WHERE id = 1"))
+    db.commit()
+    fake = claude(
+        response("tool_use", tool("search_listings", {"max_budget": 30000, "priorities": {"running_costs": 3}}, "t1")),
+        response("end_turn", text_block("Done.")),
+    )
+    chat(client, "cheap to run under 30k")
+    content = fake.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "Electric: uses no fuel" in content and "road user charges" in content
+    assert "reliab" not in content.lower()
+
+
+def test_rules_compare_and_suggestions(client, claude_off):
+    first = chat(client, "under $30k").json()
+    assert "Compare the top two" in first["suggestions"]
+    compared = chat(client, "Compare the top two", first["conversation_id"]).json()
+    assert len(compared["listings"]) == 2
+    empty = chat(client, "hello").json()
+    assert empty["suggestions"] and all("$" in item or "Ute" in item or "SUV" in item for item in empty["suggestions"])

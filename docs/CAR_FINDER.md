@@ -317,3 +317,25 @@ wagons, EVs, a plug-in hybrid and a convertible. All are labelled DEMO — NOT F
   expiry, input validation, origin check).
 - Frontend ESLint 0/0, TypeScript clean. Browser: advisor chat, cards and finder link; demo detail pages.
 - Not yet verified: live Claude replies (needs the API key in `backend/.env`).
+
+# Update — smarter AI and site refinement (2 December 2026, seventh pass)
+
+## AI
+- **Listing-fact estimates** (`recommendations/traits.py`): efficiency, running costs (incl. NZ road
+  user charges and premium-brand servicing), sportiness (real performance badges vs mild sporty trims,
+  body, engine, drivetrain) and luxury (premium-brand positioning, trim). Labelled "estimate", capped
+  below full confidence, never about condition. Reliability always stays unknown.
+- **Lifestyle language:** "family of five", "3 kids", "motorway", "commute", "first car", "new driver",
+  "farm", "tradie", "ski trips", "fun", "weekends", "Japanese", "nothing European" → soft filters.
+- **Family practicality** now weighs body shape (SUV/wagon/people mover above hatch/coupe), never claiming
+  space or child-seat fit.
+- **Advisor:** `compare_listings` tool, estimates in search results, suggested next questions, a
+  "Working from" profile row, free-matcher comparisons, and remembered needs until the budget arrives;
+  chat exclusions ("no diesel", "nothing European") apply directly.
+
+## Site
+- Body-type car outlines replace empty "no photo" boxes (cards, detail page, finder, advisor).
+- One consistent sign-in panel on Watchlist, Messages, My listings, Deal Room and Seller Studio.
+- Sell page: one heading instead of three. Every page has its own browser tab title; car pages use the
+  car's name; Admin is marked noindex.
+- No horizontal scroll at 375 px on any page.

@@ -531,30 +531,6 @@ export default function SellCarForm() {
       onSubmit={handleSubmit}
       className="mx-auto max-w-5xl space-y-7 text-white"
     >
-      {/* HERO */}
-
-      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B1628] p-7 sm:p-10">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-blue-600/20 blur-3xl" />
-
-        <div className="relative">
-          <span className="inline-flex rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-300">
-            REVV MARKETPLACE
-          </span>
-
-          <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">
-            Sell your vehicle.
-            <span className="mt-1 block text-blue-300">
-              The smarter way.
-            </span>
-          </h1>
-
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-            List your vehicle with confidence. Add
-            accurate details, showcase your photos,
-            and reach buyers through REVV.
-          </p>
-        </div>
-      </header>
 
       {/* VEHICLE DETAILS */}
 

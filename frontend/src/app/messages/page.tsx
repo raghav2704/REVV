@@ -1,6 +1,7 @@
 
 "use client";
 
+import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
 import {
   useCallback,
@@ -9,6 +10,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
+
+const SIGNED_OUT = "Please sign in to access your messages.";
 
 const API = "";
 
@@ -61,7 +64,7 @@ async function api<T>(
 
   if (!response.ok) {
     if (response.status === 401) {
-      throw new Error("Please log in to access your messages.");
+      throw new Error(SIGNED_OUT);
     }
 
     throw new Error(
@@ -479,7 +482,7 @@ export default function MessagesPage() {
 
         {/* ERRORS */}
 
-        {error && (
+        {error && error !== SIGNED_OUT && (
           <div
             role="alert"
             className="mb-5 rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-sm text-red-200"
@@ -493,18 +496,7 @@ export default function MessagesPage() {
             Loading your inbox...
           </div>
         ) : !account ? (
-          <div className="rounded-2xl bg-[#111E32] p-10 text-center">
-            <p className="text-slate-300">
-              Sign in to access your conversations.
-            </p>
-
-            <Link
-              href="/login"
-              className="mt-5 inline-block rounded-xl bg-blue-600 px-6 py-3 font-bold"
-            >
-              Sign in
-            </Link>
-          </div>
+          <SignInRequired what="your messages" detail="Chat with buyers and sellers about a car, all in one place." />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
             {/* INBOX */}

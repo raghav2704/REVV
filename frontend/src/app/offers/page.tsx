@@ -1,6 +1,7 @@
 
 "use client";
 
+import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
 import {
   useCallback,
@@ -8,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+
+const SIGNED_OUT = "Please sign in to use Deal Room.";
 
 const API = "";
 
@@ -102,10 +105,10 @@ async function api<T>(
 
   if (!response.ok) {
     throw new Error(
-      typeof data?.detail === "string"
-        ? data.detail
-        : response.status === 401
-          ? "Please log in to use Deal Room."
+      response.status === 401
+        ? SIGNED_OUT
+        : typeof data?.detail === "string"
+          ? data.detail
           : `Request failed (${response.status})`
     );
   }
@@ -449,7 +452,7 @@ export default function OffersPage() {
 
         {/* FEEDBACK */}
 
-        {error && (
+        {error && error !== SIGNED_OUT && (
           <div
             role="alert"
             className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200"
@@ -472,17 +475,8 @@ export default function OffersPage() {
             Loading Deal Room...
           </div>
         ) : !account ? (
-          <div className={`${card} mt-8 p-10 text-center`}>
-            <h2 className="text-xl font-bold">
-              Sign in to access your negotiations.
-            </h2>
-
-            <Link
-              href="/login"
-              className="mt-5 inline-block rounded-xl bg-blue-600 px-6 py-3 font-bold"
-            >
-              Sign In
-            </Link>
+          <div className="mt-8">
+            <SignInRequired what="Deal Room" detail="Make offers, counter and agree a price with sellers, with every step recorded." />
           </div>
         ) : (
           <div className="mt-8 grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">

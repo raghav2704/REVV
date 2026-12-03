@@ -434,6 +434,45 @@ class RuleBasedPreferenceInterpreter:
             if alias:
                 priorities[key] = 2
                 found.append({"phrase": alias, "field": "priorities", "value": key})
+        # Lifestyle phrases: how buyers actually describe their needs. All soft.
+        def prefer(key, phrase, level=2):
+            if key not in priorities:
+                priorities[key] = level
+                found.append({"phrase": phrase, "field": "priorities", "value": key})
+
+        household = re.search(r"\bfamily of " + seat_number + r"\b", words)
+        kids = re.search(r"\b" + seat_number + r" (?:kids|children|young kids|little ones)\b", words)
+        if household and "min_seats" not in result.inferred:
+            raw = household.group(1)
+            infer("min_seats", int(raw) if raw.isdigit() else NUMBER_WORDS[raw], household.group(0))
+        elif kids and "min_seats" not in result.inferred:
+            raw = kids.group(1)
+            infer("min_seats", (int(raw) if raw.isdigit() else NUMBER_WORDS[raw]) + 2, kids.group(0))
+        if household or kids:
+            prefer("family", (household or kids).group(0))
+        LIFESTYLE = [
+            (r"\b(motorway|highway|long (?:trips|drives|distance)|road trips?|commut\w*|city driving|town driving|around town)\b", "efficiency"),
+            (r"\b(first car|new driver|learner|student|teenager|p ?plate)\b", "running_costs"),
+            (r"\b(first car|new driver|learner|student)\b", "efficiency"),
+            (r"\b(fun|weekends?|weekend car|roadster|track days?|winding roads)\b", "sporty"),
+        ]
+        for pattern, key in LIFESTYLE:
+            match = re.search(pattern, words)
+            if match:
+                prefer(key, match.group(0))
+        work = re.search(r"\b(farm|rural|tradie|work ute|building sites?|lifestyle block)\b", words)
+        if work:
+            if "body_type" not in result.inferred:
+                infer("body_type", "Ute", work.group(0))
+            if "drivetrain" not in result.inferred:
+                infer("drivetrain", "4WD", work.group(0))
+        terrain = re.search(r"\b(snow|ski(?:ing| fields?)?|gravel|unsealed|winter roads|mountain roads)\b", words)
+        if terrain and "drivetrain" not in result.inferred:
+            infer("drivetrain", "AWD", terrain.group(0))
+        japanese = re.search(r"\bjapanese\b", words)
+        if japanese and "makes" not in result.inferred:
+            infer("makes", ["Toyota", "Mazda", "Honda", "Nissan", "Subaru", "Mitsubishi", "Suzuki", "Lexus"], japanese.group(0))
+
         if priorities:
             result.inferred["priorities"] = priorities
 
@@ -461,6 +500,8 @@ class RuleBasedPreferenceInterpreter:
             clause = re.split(r"[,.;!?]|\b(?:but|and|with|in|under|around|for)\b", words[match.end():], maxsplit=1)[0]
             span = words[match.start(): match.end() + len(clause)]
             makes = [m for m, aliases in MAKES.items() if first_alias(clause, aliases)]
+            if contains(clause, "european") or contains(clause, "euro"):
+                makes += [m for m in EUROPEAN if m not in makes]
             makes += [MODELS[m] for m in MODELS if contains(clause, m) and MODELS[m] not in makes]
             fuels = [f for f, aliases in FUEL_RULES.items() if first_alias(clause, aliases)]
             if "Plug-in Hybrid" in fuels:

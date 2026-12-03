@@ -1,6 +1,7 @@
 
 "use client";
 
+import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -21,6 +22,7 @@ export default function WatchlistPage() {
   const [cars, setCars] = useState<SavedVehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -37,6 +39,10 @@ export default function WatchlistPage() {
 
         const data = await response.json().catch(() => null);
 
+        if (response.status === 401) {
+          if (active) setSignedOut(true);
+          return;
+        }
         if (!response.ok) {
           throw new Error(
             response.status === 401
@@ -116,13 +122,17 @@ export default function WatchlistPage() {
           Cars you’ve saved and want to keep an eye on.
         </p>
 
-        {error && (
+        {!signedOut && error && (
           <p role="alert" className="mt-6 text-red-300">
             {error}
           </p>
         )}
 
-        {loading ? (
+        {signedOut ? (
+          <div className="mt-9">
+            <SignInRequired what="your watchlist" detail="Save cars you like and REVV keeps them here, with price changes and status at a glance." />
+          </div>
+        ) : loading ? (
           <p className="mt-10 text-slate-400">
             Loading your saved vehicles...
           </p>

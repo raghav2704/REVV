@@ -1,3 +1,5 @@
+import { API_ORIGIN } from "@/lib/server-config";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { demoLabel } from "@/lib/demo";
 import RepaymentEstimate from "@/components/RepaymentEstimate";
@@ -12,7 +14,7 @@ import {
   type VehiclePhoto,
 } from "@/components/CarSearch";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = API_ORIGIN;
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -141,6 +143,24 @@ async function getSimilar(id: string): Promise<SimilarCar[]> {
       : [];
   } catch {
     return [];
+  }
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^\d+$/.test(id)) return { title: "Vehicle | REVV" };
+  try {
+    const response = await fetch(`${API_URL}/api/v1/cars/${id}`, { cache: "no-store" });
+    if (!response.ok) return { title: "Vehicle not found | REVV" };
+    const car: DetailedCar = await response.json();
+    const model = demoLabel(car.model);
+    const name = `${car.year} ${car.make} ${model.clean}`;
+    return {
+      title: `${name}${model.isDemo ? " (demo)" : ""} | REVV`,
+      description: `${name} in ${car.location}, listed on REVV for $${car.price_nzd.toLocaleString("en-NZ")}.`,
+    };
+  } catch {
+    return { title: "Vehicle | REVV" };
   }
 }
 
@@ -321,6 +341,8 @@ export default async function CarDetailsPage({
             <VehicleGallery
               images={images}
               title={title}
+              bodyType={car.body_type}
+              make={car.make}
             />
 
             {/* VEHICLE SPECIFICATIONS */}

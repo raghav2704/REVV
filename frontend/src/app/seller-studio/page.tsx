@@ -1,6 +1,7 @@
 
 "use client";
 
+import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
 import {
   useCallback,
@@ -10,6 +11,8 @@ import {
   useState,
 } from "react";
 import SellerVehicleCover from "@/components/SellerVehicleCover";
+
+const SIGNED_OUT = "Please sign in to use Seller Studio.";
 
 const API = "";
 
@@ -87,7 +90,7 @@ async function getJson<T>(path: string): Promise<T> {
   if (!response.ok) {
     throw new Error(
       response.status === 401
-        ? "Please sign in to use Seller Studio."
+        ? SIGNED_OUT
         : typeof data?.detail === "string"
           ? data.detail
           : `Request failed (${response.status})`
@@ -337,6 +340,7 @@ export default function SellerStudioPage() {
 
         {/* ACCOUNT BAR */}
 
+        {error !== SIGNED_OUT && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-600 font-black">
@@ -376,8 +380,9 @@ export default function SellerStudioPage() {
             </button>
           </div>
         </div>
+        )}
 
-        {error && (
+        {error && error !== SIGNED_OUT && (
           <div
             role="alert"
             className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200"
@@ -389,6 +394,10 @@ export default function SellerStudioPage() {
         {loading ? (
           <div className="mt-8 rounded-2xl bg-[#111E32] p-12 text-center text-slate-400">
             Loading your garage...
+          </div>
+        ) : !overview && error === SIGNED_OUT ? (
+          <div className="mt-8">
+            <SignInRequired what="Seller Studio" detail="Manage your listings, see views and enquiries, and track offers in one place." />
           </div>
         ) : !overview ? (
           <div className="mt-8 rounded-2xl bg-[#111E32] p-10 text-center">

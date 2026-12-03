@@ -1,3 +1,4 @@
+import { API_ORIGIN } from "@/lib/server-config";
 import HeroFilm from "@/components/hero3d/HeroFilm";
 
 import Link from "next/link";
@@ -6,7 +7,7 @@ import CarSearch, {
   type VehiclePhoto,
 } from "@/components/CarSearch";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = API_ORIGIN;
 
 type MarketplaceResult = {
   cars: Car[];

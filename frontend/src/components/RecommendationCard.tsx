@@ -1,4 +1,5 @@
 "use client";
+import CarPlaceholder from "./CarPlaceholder";
 import Link from "next/link";
 import { useState } from "react";
 import type { Car } from "@/components/CarSearch";
@@ -20,7 +21,7 @@ export type RecommendationMatch = {
     status: "matched" | "partial" | "unmet" | "unknown";
     explanation: string;
     score_points: number;
-    source?: "listing" | "model_reference" | null;
+    source?: "listing" | "model_reference" | "listing_estimate" | null;
   }[];
   evidence_coverage: number;
   reasons: string[];
@@ -105,23 +106,7 @@ export default function RecommendationCard({
             className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-400">
-            <svg
-              viewBox="0 0 80 40"
-              width="76"
-              height="38"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              aria-hidden="true"
-            >
-              <path d="M9 29V19l8-3 8-10h30l9 10 8 4v9H9Z" />
-              <path d="m24 7-5 10h41L53 7M34 7v10" />
-              <circle cx="23" cy="30" r="5" />
-              <circle cx="59" cy="30" r="5" />
-            </svg>
-            <span className="text-xs">No listing photo available</span>
-          </div>
+          <CarPlaceholder bodyType={car.body_type} make={car.make} caption="No listing photos yet" />
         )}
         <span className="absolute left-3 top-3 drop-shadow-lg">
           <ScoreRing score={match.score} />
@@ -228,6 +213,14 @@ export default function RecommendationCard({
                         title="Seller didn’t list this; taken from REVV’s model reference"
                       >
                         model reference
+                      </span>
+                    )}
+                    {item.source === "listing_estimate" && (
+                      <span
+                        className="ml-1.5 rounded border border-cyan-300/30 px-1 py-px text-[9px] font-medium text-cyan-200"
+                        title="Estimated from listing facts such as fuel type, engine size, body and trim. Not a condition or reliability check."
+                      >
+                        estimate
                       </span>
                     )}
                   </span>

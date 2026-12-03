@@ -2,6 +2,7 @@
 from contextlib import closing
 import hashlib
 import hmac
+import ipaddress
 import logging
 import os
 from pathlib import Path
@@ -31,6 +32,9 @@ for origin in ALLOWED_ORIGINS:
         raise RuntimeError("Production browser origins must use HTTPS")
 COOKIE_SECURE = os.getenv("REVV_COOKIE_SECURE", "true" if PRODUCTION else "false").lower() == "true"
 ALLOWED_HOSTS = [item.strip() for item in os.getenv("REVV_ALLOWED_HOSTS", "").split(",") if item.strip()]
+# On Render the frontend reaches the API over the private network by its internal hostname.
+if os.getenv("REVV_INTERNAL_HOST", "").strip():
+    ALLOWED_HOSTS.append(os.environ["REVV_INTERNAL_HOST"].strip().split(":")[0])
 if PRODUCTION and (not ALLOWED_ORIGINS or not COOKIE_SECURE or not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS):
     raise RuntimeError("Production requires HTTPS origins, secure cookies and explicit allowed hosts")
 if PRODUCTION and not os.getenv("REVV_RATE_LIMIT_PATH"):
@@ -39,6 +43,25 @@ if PRODUCTION:
     limit_path = Path(os.environ["REVV_RATE_LIMIT_PATH"])
     if not limit_path.is_absolute() or "uploads" in limit_path.parts:
         raise RuntimeError("Production rate-limit state requires an absolute private path outside uploads")
+
+
+# The frontend server proxies /api and /uploads, so every request reaches the API
+# from the frontend's address. It forwards the visitor's address in
+# x-revv-client-ip together with a shared secret; only then is the header trusted.
+PROXY_SECRET = os.getenv("REVV_PROXY_SECRET", "")
+if PRODUCTION and len(PROXY_SECRET) < 32:
+    raise RuntimeError("Production requires REVV_PROXY_SECRET (at least 32 characters) shared with the frontend")
+
+
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-revv-client-ip", "")
+    key = request.headers.get("x-revv-proxy-key", "")
+    if PROXY_SECRET and forwarded and hmac.compare_digest(key.encode(), PROXY_SECRET.encode()):
+        try:
+            return str(ipaddress.ip_address(forwarded.strip()))
+        except ValueError:
+            pass
+    return request.client.host if request.client else "unknown"
 
 
 def verify_write_origin(request: Request):
@@ -77,7 +100,7 @@ def auth_rate_limit(request: Request, bucket: str, limit: int, window: int, iden
             connection.execute("CREATE TABLE IF NOT EXISTS limiter_key (id INTEGER PRIMARY KEY CHECK(id=1), value BLOB NOT NULL)")
             connection.execute("INSERT OR IGNORE INTO limiter_key VALUES (1, ?)", (secrets.token_bytes(32),))
             key = connection.execute("SELECT value FROM limiter_key WHERE id=1").fetchone()[0]
-            subject = identity if identity is not None else (request.client.host if request.client else "unknown")
+            subject = identity if identity is not None else client_ip(request)
             digest = hmac.new(key, f"{bucket}:{subject}".encode(), hashlib.sha256).hexdigest()
             connection.execute("CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL)")
             connection.execute("CREATE INDEX IF NOT EXISTS rate_limits_expiry ON rate_limits(expires)")
