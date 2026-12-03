@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import ReplyDraftButton from "@/components/ReplyDraftButton";
 import {
   useCallback,
   useEffect,
@@ -124,6 +125,9 @@ export default function MessagesPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState("");
+  // Placeholders from an AI draft that the seller still has to fill in.
+  const [placeholders, setPlaceholders] = useState<string[]>([]);
+  const unfilled = placeholders.filter((item) => draft.includes(item));
 
   const [loading, setLoading] = useState(true);
   const [chatLoading, setChatLoading] = useState(false);
@@ -764,6 +768,17 @@ export default function MessagesPage() {
                   {/* MESSAGE COMPOSER */}
 
                   <div className="border-t border-white/10 bg-[#132239] p-4 sm:p-5">
+                    {amSeller && selected && (
+                      <ReplyDraftButton
+                        key={selected.id}
+                        conversationId={selected.id}
+                        hasText={draft.trim().length > 0}
+                        onDraft={(text, holes) => {
+                          setDraft(text);
+                          setPlaceholders(holes);
+                        }}
+                      />
+                    )}
                     <form
                       onSubmit={send}
                       className="flex items-end gap-3"
@@ -792,7 +807,8 @@ export default function MessagesPage() {
 
                       <button
                         type="submit"
-                        disabled={sending || !draft.trim()}
+                        disabled={sending || !draft.trim() || unfilled.length > 0}
+                        title={unfilled.length ? "Fill in or remove the [bracketed] parts first" : undefined}
                         className="rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {sending
@@ -801,6 +817,11 @@ export default function MessagesPage() {
                       </button>
                     </form>
 
+                    {unfilled.length > 0 && (
+                      <p role="status" className="mt-2 text-xs text-amber-200">
+                        Fill in or remove {unfilled.join(", ")} before sending.
+                      </p>
+                    )}
                     <p className="mt-3 text-xs text-slate-500">
                       Stay safe: verify the vehicle and seller
                       before making payments or deposits.

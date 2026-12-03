@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SignInRequired from "@/components/SignInRequired";
-import ViewsChart, { type ViewPoint } from "@/components/seller/ViewsChart";
+import ViewsChart, { type PriceMarker, type ViewPoint } from "@/components/seller/ViewsChart";
 import ListingToolsPanel, { type ToolsListing } from "@/components/seller/ListingToolsPanel";
+import InventoryReview from "@/components/seller/InventoryReview";
+import FunnelChart, { type FunnelStage } from "@/components/charts/FunnelChart";
+import DaysOnMarketChart, { type DaysOnMarket } from "@/components/charts/DaysOnMarketChart";
+import MarketScatter, { type ScatterComparable } from "@/components/charts/MarketScatter";
 
 type PricePosition =
   | { available: false; comparable_count: number }
@@ -76,7 +80,33 @@ type Analytics = {
   series: ViewPoint[];
   listings: ListingMetrics[];
   insights: Insight[];
+  funnel: Funnel;
+  days_on_market: DaysOnMarket;
 };
+
+type Funnel = { range_days: number; stages: FunnelStage[]; note: string };
+
+type ListingDetail = {
+  range_days: number;
+  listing: ListingMetrics;
+  series: ViewPoint[];
+  funnel: Funnel;
+  price_history: PriceMarker[];
+};
+
+type Pricing = {
+  available: boolean;
+  reason?: string;
+  low_nzd?: number;
+  mid_nzd?: number;
+  high_nzd?: number;
+  your_price_nzd?: number;
+  your_mileage_km?: number;
+  your_year?: number;
+  comparables?: ScatterComparable[];
+};
+
+type Focus = { id: number; detail: ListingDetail | null; pricing: Pricing | null; error: string };
 
 type SortKey = "title" | "views_7d" | "views_30d" | "watchers" | "enquiries" | "offers" | "best_open_offer_nzd" | "days_listed" | "price_nzd";
 
@@ -175,6 +205,9 @@ export default function PerformancePage() {
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "views_7d", direction: "desc" });
   const [tools, setTools] = useState<{ listing: ToolsListing; tab: "pricing" | "description" } | null>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const focusRequest = useRef(0);
+  const chartsRef = useRef<HTMLDivElement>(null);
   // The latest request wins: switching range mid-load must never leave an
   // older range's figures on screen.
   const latest = useRef(0);
@@ -211,6 +244,48 @@ export default function PerformancePage() {
     void load(days);
   }, [days, load]);
 
+  /* Per-listing drill-down: its own views (with price changes), funnel and
+     market scatter. The latest selection wins. */
+  const loadFocus = useCallback(async (id: number, range: number) => {
+    const request = ++focusRequest.current;
+    setFocus((current) => (current?.id === id ? current : { id, detail: null, pricing: null, error: "" }));
+    const get = async <T,>(path: string) => {
+      const response = await fetch(path, { credentials: "include", cache: "no-store" });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof body?.detail === "string" ? body.detail : "Couldn't load this listing.");
+      return body as T;
+    };
+    try {
+      const [detail, pricing] = await Promise.all([
+        get<ListingDetail>(`/api/v1/seller/listings/${id}/analytics?days=${range}`),
+        get<Pricing>(`/api/v1/seller/listings/${id}/pricing`).catch(() => null),
+      ]);
+      if (request === focusRequest.current) setFocus({ id, detail, pricing, error: "" });
+    } catch (err) {
+      if (request === focusRequest.current)
+        setFocus({ id, detail: null, pricing: null, error: err instanceof Error ? err.message : "Couldn't load this listing." });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (focus === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refetches the focused listing when the range changes; state updates after the request resolves
+    void loadFocus(focus.id, days);
+    // Only the range and the selected id should trigger a refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, focus?.id, loadFocus]);
+
+  function focusOn(id: number | null, scroll = false) {
+    if (id === null) {
+      focusRequest.current++;
+      setFocus(null);
+    } else {
+      setFocus({ id, detail: null, pricing: null, error: "" });
+    }
+    // Wait for the re-render so the smooth scroll isn't cancelled by layout changes.
+    if (scroll) window.setTimeout(() => chartsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+
   const sorted = useMemo(() => {
     const rows = [...(data?.listings ?? [])];
     const { key, direction } = sort;
@@ -239,7 +314,11 @@ export default function PerformancePage() {
   }
 
   const kpis = data?.kpis;
-  const windowViews = data?.series.reduce((sum, point) => sum + point.views, 0) ?? 0;
+  const focusDetail = focus?.detail ?? null;
+  const chartSeries = focus ? (focusDetail?.series ?? null) : (data?.series ?? null);
+  const windowViews = chartSeries?.reduce((sum, point) => sum + point.views, 0) ?? 0;
+  const focusTitle = focus ? (data?.listings.find((item) => item.vehicle_id === focus.id)?.title ?? "Listing") : null;
+  const funnel = focus ? focusDetail?.funnel : data?.funnel;
 
   return (
     <main className="min-h-screen px-4 pb-20 pt-8 text-white sm:px-6 sm:pt-10">
@@ -349,19 +428,63 @@ export default function PerformancePage() {
                   />
                 </section>
 
-                <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+                <div className="mt-5">
+                  <InventoryReview
+                    onFocusListing={(id) => focusOn(id, true)}
+                    onOpenPricing={(id) => {
+                      const row = data.listings.find((item) => item.vehicle_id === id);
+                      if (row) openTools(row, "pricing");
+                    }}
+                  />
+                </div>
+
+                <div ref={chartsRef} className="mt-5 grid scroll-mt-24 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
                   <section className="revv-card min-w-0 rounded-3xl p-5 sm:p-6" aria-labelledby="views-heading">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h2 id="views-heading" className="text-base font-semibold">Views over time</h2>
-                      <p className="text-xs text-slate-400 tabular">
-                        {count(windowViews)} views · last {data.range_days} days
-                      </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 id="views-heading" className="text-base font-semibold">
+                          Views over time{focusTitle ? `: ${focusTitle}` : ""}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-slate-400 tabular">
+                          {count(windowViews)} views · last {data.range_days} days
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-slate-400">
+                        <span>Show</span>
+                        <select
+                          value={focus?.id ?? ""}
+                          onChange={(event) => focusOn(event.target.value ? Number(event.target.value) : null)}
+                          className="min-h-9 max-w-[220px] rounded-lg border border-white/10 bg-[#0a1220] px-2 text-xs text-white"
+                        >
+                          <option value="">All listings</option>
+                          {data.listings.map((row) => (
+                            <option key={row.vehicle_id} value={row.vehicle_id}>
+                              {row.title}
+                              {row.is_demo ? " (demo)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       One view per person, per listing, per day. Your own visits and bots aren’t counted.
+                      {focus ? " Diamonds mark your price changes." : ""}
                     </p>
                     <div className="mt-4">
-                      <ViewsChart series={data.series} />
+                      {focus && focus.error ? (
+                        <p role="alert" className="text-sm text-red-200">{focus.error}</p>
+                      ) : chartSeries ? (
+                        <div className={refreshing ? "opacity-60 transition-opacity" : "transition-opacity"}>
+                          <ViewsChart
+                            key={focus?.id ?? "all"}
+                            series={chartSeries}
+                            markers={focusDetail?.price_history ?? []}
+                            label={focusTitle ? `Views per day for ${focusTitle}` : "Views per day across your listings"}
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-[220px] animate-pulse rounded-xl bg-white/[0.03]" aria-busy="true" />
+                      )}
                     </div>
                   </section>
 
@@ -403,6 +526,70 @@ export default function PerformancePage() {
                       </ul>
                     )}
                   </section>
+                </div>
+
+                <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                  <section className="revv-card min-w-0 rounded-3xl p-5 sm:p-6" aria-labelledby="funnel-heading">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 id="funnel-heading" className="text-base font-semibold">
+                        Buyer funnel{focusTitle ? `: ${focusTitle}` : ""}
+                      </h2>
+                      <span className="text-xs text-slate-400">last {data.range_days} days</span>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      Views → watchlist adds → enquiries → offers. Each stage is counted separately, never by following a person.
+                    </p>
+                    <div className="mt-4">
+                      {funnel ? (
+                        <FunnelChart stages={funnel.stages} caption={`Buyer funnel, last ${data.range_days} days`} />
+                      ) : (
+                        <div className="h-40 animate-pulse rounded-xl bg-white/[0.03]" aria-busy="true" />
+                      )}
+                    </div>
+                  </section>
+
+                  {focus ? (
+                    <section className="revv-card min-w-0 rounded-3xl p-5 sm:p-6" aria-labelledby="market-heading">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 id="market-heading" className="text-base font-semibold">Price vs the market</h2>
+                        <button type="button" onClick={() => focusOn(null)} className="min-h-9 text-xs font-semibold text-blue-300 hover:text-white">
+                          Back to all listings
+                        </button>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">Estimate from comparable active REVV listings. Not a valuation.</p>
+                      <div className="mt-4">
+                        {!focus.detail && !focus.error ? (
+                          <div className="h-60 animate-pulse rounded-xl bg-white/[0.03]" aria-busy="true" />
+                        ) : focus.pricing?.available && focus.pricing.comparables && focus.pricing.your_mileage_km !== undefined ? (
+                          <MarketScatter
+                            comparables={focus.pricing.comparables}
+                            yourPrice={focus.pricing.your_price_nzd!}
+                            yourKm={focus.pricing.your_mileage_km}
+                            yourYear={focus.pricing.your_year!}
+                            low={focus.pricing.low_nzd!}
+                            high={focus.pricing.high_nzd!}
+                            mid={focus.pricing.mid_nzd!}
+                          />
+                        ) : (
+                          <p className="text-sm leading-6 text-slate-400">
+                            {focus.pricing?.reason ?? "No price estimate for this listing yet."} The scatter appears once at least 3
+                            comparable listings are active on REVV.
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  ) : (
+                    <section className="revv-card min-w-0 rounded-3xl p-5 sm:p-6" aria-labelledby="dom-heading">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 id="dom-heading" className="text-base font-semibold">Days on market</h2>
+                        <span className="text-xs text-slate-400">active listings</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{data.days_on_market.note}</p>
+                      <div className="mt-4">
+                        <DaysOnMarketChart data={data.days_on_market} />
+                      </div>
+                    </section>
+                  )}
                 </div>
 
                 <section className="revv-card mt-5 rounded-3xl" aria-labelledby="table-heading">
@@ -460,9 +647,14 @@ export default function PerformancePage() {
                                 : "Listing date not recorded"}
                             {row.best_open_offer_nzd ? ` · best offer ${money(row.best_open_offer_nzd)}` : ""}
                           </span>
-                          <button type="button" onClick={() => openTools(row, "pricing")} className="min-h-9 shrink-0 rounded-lg border border-white/10 px-3 font-semibold text-slate-200 hover:text-white">
-                            Tools
-                          </button>
+                          <span className="flex shrink-0 gap-1.5">
+                            <button type="button" onClick={() => focusOn(row.vehicle_id, true)} className="min-h-9 rounded-lg border border-white/10 px-3 font-semibold text-slate-200 hover:text-white">
+                              Charts
+                            </button>
+                            <button type="button" onClick={() => openTools(row, "pricing")} className="min-h-9 rounded-lg border border-white/10 px-3 font-semibold text-slate-200 hover:text-white">
+                              Tools
+                            </button>
+                          </span>
                         </div>
                       </li>
                     ))}
@@ -470,7 +662,7 @@ export default function PerformancePage() {
 
                   {/* Table from md */}
                   <div className="mt-4 hidden overflow-x-auto md:block">
-                    <table className="w-full min-w-[920px] text-left text-sm">
+                    <table className="w-full min-w-[980px] text-left text-sm">
                       <thead>
                         <tr className="border-y border-white/[0.06] text-[11px] uppercase tracking-wider text-slate-400">
                           {COLUMNS.map((column) => (
@@ -532,6 +724,9 @@ export default function PerformancePage() {
                             </td>
                             <td className="py-3 pl-3 pr-6 text-right">
                               <div className="flex justify-end gap-1.5">
+                                <button type="button" onClick={() => focusOn(row.vehicle_id, true)} className="min-h-9 rounded-lg border border-white/10 px-2.5 text-xs font-semibold text-slate-200 hover:border-blue-400/40 hover:text-white">
+                                  Charts
+                                </button>
                                 <button type="button" onClick={() => openTools(row, "pricing")} className="min-h-9 rounded-lg border border-white/10 px-2.5 text-xs font-semibold text-slate-200 hover:border-blue-400/40 hover:text-white">
                                   Price
                                 </button>

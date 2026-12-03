@@ -28,16 +28,16 @@ const nextConfig: NextConfig = {
   },
 
   async rewrites() {
+    // REVV_API_ORIGIN lets a second local checkout point at its own backend.
+    const api = process.env.REVV_API_ORIGIN ?? "http://127.0.0.1:8000";
     return [
       {
         source: "/api/v1/:path*",
-        destination:
-          "http://127.0.0.1:8000/api/v1/:path*",
+        destination: `${api}/api/v1/:path*`,
       },
       {
         source: "/uploads/:path*",
-        destination:
-          "http://127.0.0.1:8000/uploads/:path*",
+        destination: `${api}/uploads/:path*`,
       },
     ];
   },

@@ -13,6 +13,7 @@ from app.routes.reports import router as reports_router
 from app.routes.saved_searches import router as saved_searches_router
 from app.routes.advisor import router as advisor_router
 from app.routes.seller_tools import router as seller_tools_router
+from app.routes.buyer_ai import router as buyer_ai_router
 from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
 
 from fastapi import (
@@ -73,6 +74,7 @@ app.include_router(reports_router)
 app.include_router(saved_searches_router)
 app.include_router(advisor_router)
 app.include_router(seller_tools_router)
+app.include_router(buyer_ai_router)
 
 
 

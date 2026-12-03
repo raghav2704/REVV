@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
-from app.analytics import pricing
+from app.analytics import market, pricing
 from app.analytics.views import NZ_TODAY
 from app.recommendations.engine import public_label
 
@@ -291,6 +291,8 @@ def portfolio(db: Session, owner_id: int, days: int) -> dict:
         "series": views_series(db, [row["id"] for row in rows], today, days),
         "listings": metrics,
         "insights": insights(metrics, positions),
+        "funnel": market.funnel(db, [row["id"] for row in rows], today, days),
+        "days_on_market": market.days_on_market(db, owner_id),
     }
 
 
@@ -305,4 +307,6 @@ def single_listing(db: Session, row: dict, days: int) -> dict:
         "listing": metrics,
         "series": views_series(db, [row["id"]], today, days),
         "insights": insights([metrics], {row["id"]: position} if position else {}),
+        "funnel": market.funnel(db, [row["id"]], today, days),
+        "price_history": market.price_history(db, row["id"], today - timedelta(days=days - 1)),
     }

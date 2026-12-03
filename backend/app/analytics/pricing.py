@@ -136,10 +136,12 @@ def guidance(subject: Listing, pool: list[Listing]) -> dict:
         }
 
     adjusted, year_factors, km_factors = [], [], []
+    adjusted_by_id = {}
     for _, other in chosen:
         year_factor, km_factor = adjustment(subject, other)
         factor = min(MAX_FACTOR, max(MIN_FACTOR, year_factor * km_factor))
         adjusted.append(other.price_nzd * factor)
+        adjusted_by_id[other.id] = _round(other.price_nzd * factor)
         year_factors.append(year_factor)
         km_factors.append(km_factor)
     middle = median(adjusted)
@@ -199,6 +201,8 @@ def guidance(subject: Listing, pool: list[Listing]) -> dict:
         "mid_nzd": mid,
         "high_nzd": high,
         "your_price_nzd": subject.price_nzd,
+        "your_year": subject.year,
+        "your_mileage_km": subject.mileage_km,
         "position": position,
         "difference_pct": difference_pct,
         "reasons": reasons,
@@ -209,9 +213,11 @@ def guidance(subject: Listing, pool: list[Listing]) -> dict:
                 "year": other.year,
                 "mileage_km": other.mileage_km,
                 "price_nzd": other.price_nzd,
+                "adjusted_price_nzd": adjusted_by_id[other.id],
+                "tier": tier_of_other,
                 "is_demo": other.is_demo,
             }
-            for _, other in chosen
+            for tier_of_other, other in chosen
         ],
     }
 
