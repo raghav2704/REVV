@@ -89,7 +89,7 @@ export default function AdminReports() {
                   {item.year} {item.make} {item.model}
                 </Link>
                 {item.details && <p className="mt-2 max-w-2xl whitespace-pre-wrap break-words text-sm text-slate-300">{item.details}</p>}
-                <p className="mt-2 text-[11px] text-slate-500">
+                <p className="mt-2 text-[11px] text-slate-400">
                   Reported {new Date(item.created_at).toLocaleString("en-NZ")} · listing {item.listing_status}
                 </p>
               </div>

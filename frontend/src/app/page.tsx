@@ -120,7 +120,7 @@ export default async function Home() {
             <CarSearch cars={cars} />
           )}
 
-          <p className="mt-10 text-xs text-slate-500">
+          <p className="mt-10 text-xs text-slate-400">
             REVV is currently in development. Listings are for demonstration and testing.
             Independently verify vehicle details before purchase.
           </p>
@@ -181,7 +181,7 @@ export default async function Home() {
               <div className="min-w-0">
                 <p className="font-semibold text-white">Example match · SUV · Petrol · AWD</p>
                 <p className="mt-1 text-xs text-slate-400">Within budget · Year met · 5 seats listed</p>
-                <p className="mt-1 text-xs text-slate-500">Reliability: not verifiable from listing data</p>
+                <p className="mt-1 text-xs text-slate-400">Reliability: not verifiable from listing data</p>
               </div>
             </div>
           </div>

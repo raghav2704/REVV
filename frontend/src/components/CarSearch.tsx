@@ -231,15 +231,16 @@ export function VehicleGallery({
       </div>
 
       {sorted.length > 1 && (
-        <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+        // Phones: one swipeable row instead of a ragged second line of thumbnails.
+        <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1 sm:mx-0 sm:grid sm:grid-cols-6 sm:overflow-visible sm:px-0 sm:pb-0">
           {sorted.map((image, index) => (
             <button
               key={image.id}
               type="button"
               onClick={() => setActiveIndex(index)}
-              aria-label={`View photo ${index + 1}`}
+              aria-label={`View photo ${index + 1} of ${sorted.length}`}
               aria-pressed={selectedIndex === index}
-              className={`overflow-hidden rounded-xl border-2 transition ${
+              className={`revv-press w-[22%] min-w-16 shrink-0 snap-start overflow-hidden rounded-xl border-2 sm:w-auto ${
                 selectedIndex === index
                   ? "border-blue-500"
                   : "border-transparent hover:border-blue-300"
@@ -248,7 +249,7 @@ export function VehicleGallery({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photoUrl(image.url)}
-                alt={`${title} thumbnail ${index + 1}`}
+                alt=""
                 className="aspect-square w-full bg-[#0b1423] object-cover"
               />
             </button>
@@ -312,11 +313,11 @@ function VehicleCard({ car }: { car: Car }) {
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-white/[0.07] pt-4 text-xs">
             <div className="rounded-lg bg-white/[0.03] px-3 py-2">
-              <dt className="text-slate-500">Kilometres</dt>
+              <dt className="text-slate-400">Kilometres</dt>
               <dd className="mt-0.5 font-mono font-medium text-slate-200">{number(car.mileage_km)}</dd>
             </div>
             <div className="rounded-lg bg-white/[0.03] px-3 py-2">
-              <dt className="text-slate-500">Location</dt>
+              <dt className="text-slate-400">Location</dt>
               <dd className="mt-0.5 truncate font-medium text-slate-200">{car.location || "—"}</dd>
             </div>
           </dl>
@@ -356,6 +357,8 @@ export default function CarSearch({
 
   const PAGE_SIZE = 12;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  // Phones: filters fold away so the first cars are one scroll from the search box.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState("");
 
   const [make, setMake] = useState("");
@@ -815,6 +818,22 @@ export default function CarSearch({
             />
           </div>
 
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="marketplace-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="revv-press flex min-h-12 w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-slate-100 hover:border-blue-400/40 md:hidden"
+          >
+            <span className="inline-flex items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-4 w-4 text-blue-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" /></svg>
+              {filtersOpen ? "Hide filters" : "Make, price, year & more"}
+              {filterCount > 0 && <span className="revv-badge">{filterCount}<span className="sr-only"> active</span></span>}
+            </span>
+            <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 text-slate-400 transition-transform motion-reduce:transition-none ${filtersOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+          </button>
+
+          <div id="marketplace-filters" className={`${filtersOpen ? "block" : "hidden"} space-y-6 md:block`}>
           {/* MAIN FILTERS */}
 
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
@@ -1199,6 +1218,7 @@ export default function CarSearch({
               Reset all filters
             </button>
           </div>
+          </div>
         </div>
       </div>
 
@@ -1210,7 +1230,7 @@ export default function CarSearch({
             Explore vehicles
           </h3>
 
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-400" aria-live="polite">
             {filteredCars.length} of {cars.length} listings
           </p>
         </div>
@@ -1280,7 +1300,7 @@ export default function CarSearch({
       ) : (
         <div className="revv-card rounded-3xl px-6 py-16 text-center">
           <div
-            className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-500"
+            className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-400"
             aria-hidden="true"
           >
             <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M11 4a7 7 0 105.2 11.7L20 20M11 4a7 7 0 017 7" /></svg>
@@ -1290,7 +1310,7 @@ export default function CarSearch({
             No matching vehicles
           </h3>
 
-          <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-slate-500">
+          <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-slate-400">
             {cars.length === 0
               ? "There aren't any vehicles to display yet."
               : "Try adjusting your make, model, price, year, mileage, location or vehicle specifications filters."}

@@ -3,10 +3,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 const API = "";
 
 export default function DealsNavLinks() {
+  const pathname = usePathname();
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
@@ -52,27 +54,31 @@ export default function DealsNavLinks() {
     <>
       <Link
         href="/watchlist"
-        className="transition hover:text-blue-400"
+        aria-current={pathname === "/watchlist" ? "page" : undefined}
+        className="revv-nav-link"
       >
-        ♡ Watchlist
+        Watchlist
       </Link>
 
       <Link
         href="/offers"
-        className="inline-flex items-center gap-2 transition hover:text-blue-400"
+        aria-current={pathname === "/offers" ? "page" : undefined}
+        className="revv-nav-link"
       >
         Offers
 
         {pending > 0 && (
-          <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">
+          <span className="revv-badge">
             {pending > 99 ? "99+" : pending}
+            <span className="sr-only"> pending</span>
           </span>
         )}
       </Link>
 
       <Link
         href="/seller-studio"
-        className="transition hover:text-blue-400"
+        aria-current={pathname?.startsWith("/seller-studio") ? "page" : undefined}
+        className="revv-nav-link"
       >
         Seller Studio
       </Link>

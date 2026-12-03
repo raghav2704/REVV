@@ -85,7 +85,7 @@ export default function ReportListingButton({ vehicleId }: { vehicleId: number }
               Cancel
             </button>
           </div>
-          <p className="text-[10px] leading-4 text-slate-500">Reports go to REVV’s team, not the seller. Your identity isn’t shown in the review queue.</p>
+          <p className="text-[11px] leading-4 text-slate-400">Reports go to REVV’s team, not the seller. Your identity isn’t shown in the review queue.</p>
         </form>
       )}
     </div>

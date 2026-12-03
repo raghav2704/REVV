@@ -3,6 +3,8 @@
 
 import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
+import RevvLoader from "@/components/RevvLoader";
+import EmptyState from "@/components/EmptyState";
 import {
   useCallback,
   useEffect,
@@ -133,6 +135,7 @@ export default function OffersPage() {
   const [notice, setNotice] = useState("");
 
   const selectedIdRef = useRef<number | null>(null);
+  const scrollToDealRef = useRef(false);
   const requestRef = useRef(0);
   const busyRef = useRef(false);
 
@@ -281,9 +284,21 @@ export default function OffersPage() {
     return () => window.clearInterval(timer);
   }, [account, refreshOffers, openOffer]);
 
+  // Phones stack the panes: once a tapped offer has loaded, bring it into view.
+  const selectedOfferId = selected?.id;
+  useEffect(() => {
+    if (!selectedOfferId || !scrollToDealRef.current) return;
+    scrollToDealRef.current = false;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("revv-deal-room")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }, [selectedOfferId]);
+
   function chooseOffer(id: number) {
     setNotice("");
     setError("");
+
+    scrollToDealRef.current = true;
 
     const url = new URL(window.location.href);
     url.searchParams.set("offer", String(id));
@@ -471,9 +486,7 @@ export default function OffersPage() {
         )}
 
         {loading ? (
-          <div className={`${card} mt-8 p-12 text-center text-slate-400`}>
-            Loading Deal Room...
-          </div>
+          <RevvLoader className="mt-8" label="Loading Deal Room" />
         ) : !account ? (
           <div className="mt-8">
             <SignInRequired what="Deal Room" detail="Make offers, counter and agree a price with sellers, with every step recorded." />
@@ -500,17 +513,10 @@ export default function OffersPage() {
               </div>
 
               {offers.length === 0 ? (
-                <div className="p-9 text-center">
-                  <p className="text-4xl">🤝</p>
-
-                  <h3 className="mt-4 font-bold">
-                    No negotiations yet
-                  </h3>
-
-                  <p className="mt-2 text-sm text-slate-400">
-                    Find a vehicle and make an offer to get started.
-                  </p>
-                </div>
+                <EmptyState
+                  title="No negotiations yet"
+                  detail="Find a vehicle and make an offer to get started."
+                />
               ) : (
                 <div className="max-h-[700px] overflow-y-auto">
                   {offers.map((offer) => {
@@ -583,11 +589,13 @@ export default function OffersPage() {
 
             {/* ACTIVE DEAL ROOM */}
 
-            <section className={card}>
+            <section id="revv-deal-room" className={`${card} ${selected ? "" : "hidden lg:block"} scroll-mt-24`}>
               {!selected ? (
-                <div className="p-14 text-center text-slate-400">
-                  Select a negotiation to view its details.
-                </div>
+                <EmptyState
+                  className="py-16"
+                  title="Pick a negotiation"
+                  detail="Choose an offer from your Deal Inbox to see its history and respond."
+                />
               ) : (
                 <div className={opening ? "opacity-60" : ""}>
                   {/* DEAL HEADER */}
@@ -878,7 +886,7 @@ export default function OffersPage() {
                                 </p>
                               )}
 
-                              <p className="mt-3 text-xs text-slate-500">
+                              <p className="mt-3 text-xs text-slate-400">
                                 {formatDate(event.created_at)}
                               </p>
                             </div>

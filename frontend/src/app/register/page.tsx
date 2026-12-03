@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import RevvCarMark from "@/components/RevvCarMark";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -94,6 +95,7 @@ export default function RegisterPage() {
         </Link>
 
         <div className="mt-10 rounded-3xl border border-white/10 bg-[#0d1726] p-8 shadow-2xl">
+          <RevvCarMark size={76} motion="intro" className="-ml-1 mb-4" />
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-blue-400">
             REVV / JOIN THE DRIVE
           </p>
@@ -171,7 +173,7 @@ export default function RegisterPage() {
                 className={inputStyle}
               />
 
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-zinc-400">
                 At least 8 characters with a letter and number.
               </p>
             </div>

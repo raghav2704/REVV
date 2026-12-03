@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 const API = "";
 
@@ -12,6 +13,7 @@ type Thread = {
 };
 
 export default function MessagesNavLink() {
+  const pathname = usePathname();
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -68,14 +70,15 @@ export default function MessagesNavLink() {
   return (
     <Link
       href="/messages"
-      className="relative inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
+      aria-current={pathname === "/messages" ? "page" : undefined}
+      className="revv-nav-link"
     >
-      <span aria-hidden="true">💬</span>
       Messages
 
       {unread > 0 && (
-        <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-black text-white">
+        <span className="revv-badge">
           {unread > 99 ? "99+" : unread}
+          <span className="sr-only"> unread</span>
         </span>
       )}
     </Link>

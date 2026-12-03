@@ -198,7 +198,7 @@ export default function VehiclePhotoUploader({
           Browse Photos
         </button>
 
-        <p className="mt-4 text-xs text-slate-500">
+        <p className="mt-4 text-xs text-slate-400">
           JPG, PNG or WEBP · Maximum 5 MB per image
         </p>
 

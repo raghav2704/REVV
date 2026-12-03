@@ -240,7 +240,7 @@ export default function RecommendationCard({
                     style={{ width: `${item.fit_percent ?? 0}%` }}
                   />
                 </div>
-                <p className="mt-1 text-[10px] leading-5 text-slate-500">
+                <p className="mt-1 text-[11px] leading-5 text-slate-400">
                   {item.explanation}
                 </p>
               </div>
@@ -267,7 +267,7 @@ export default function RecommendationCard({
             {selected ? "✓ Added to comparison" : "+ Compare this vehicle"}
           </button>
         )}
-        <p className="text-[10px] leading-relaxed text-slate-500">
+        <p className="text-[11px] leading-relaxed text-slate-400">
           Evidence available for {match.evidence_coverage}% of the weighted
           criteria. Unknown criteria cannot earn match points.
         </p>

@@ -33,7 +33,7 @@ export default function FinderInsights({ insights }: Props) {
           ))}
         </ul>
       )}
-      <p className="mt-3 text-[11px] leading-5 text-slate-500">
+      <p className="mt-3 text-[11px] leading-5 text-slate-400">
         Based on each listing’s asking price, year, kilometres and fit score only.
       </p>
     </section>

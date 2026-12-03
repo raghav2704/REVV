@@ -3,6 +3,9 @@
 
 import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
+import RevvIcon, { type RevvIconName } from "@/components/RevvIcon";
+import CarPlaceholder from "@/components/CarPlaceholder";
+import EmptyState from "@/components/EmptyState";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const SIGNED_OUT = "Please sign in to see your listings.";
@@ -20,6 +23,7 @@ type Vehicle = {
   mileage_km: number;
   location: string;
   owner_id: number | null;
+  body_type?: string | null;
 };
 
 type VehicleImage = {
@@ -96,14 +100,14 @@ function StatCard({
   label: string;
   value: string;
   subtitle: string;
-  icon: string;
+  icon: RevvIconName;
 }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-[#111c2e] p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-slate-400">{label}</span>
-        <span className="text-xl" aria-hidden="true">
-          {icon}
+        <span className="text-blue-300/80">
+          <RevvIcon name={icon} />
         </span>
       </div>
 
@@ -111,7 +115,7 @@ function StatCard({
         {value}
       </p>
 
-      <p className="mt-2 text-xs text-slate-500">{subtitle}</p>
+      <p className="mt-2 text-xs text-slate-400">{subtitle}</p>
     </div>
   );
 }
@@ -140,12 +144,7 @@ function VehicleCard({
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-400">
-            <span className="text-4xl" aria-hidden="true">
-              🚘
-            </span>
-            <span className="text-sm">No photos uploaded</span>
-          </div>
+          <CarPlaceholder bodyType={car.body_type} make={car.make} compact caption="No photos uploaded" />
         )}
 
         <div className="absolute bottom-3 left-3 rounded-lg bg-black/75 px-3 py-1.5 text-xs font-medium text-white">
@@ -154,7 +153,7 @@ function VehicleCard({
 
         {car.photoCount > 0 && (
           <div className="absolute bottom-3 right-3 rounded-lg bg-black/75 px-3 py-1.5 text-xs text-white">
-            📷 {car.photoCount}
+            <span className="inline-flex items-center gap-1.5"><RevvIcon name="camera" className="h-3.5 w-3.5" />{car.photoCount}<span className="sr-only"> photos</span></span>
           </div>
         )}
       </Link>
@@ -170,14 +169,14 @@ function VehicleCard({
 
         <div className="mt-4 grid grid-cols-2 gap-3 border-y border-white/10 py-4 text-sm">
           <div>
-            <p className="text-xs text-slate-500">Mileage</p>
+            <p className="text-xs text-slate-400">Mileage</p>
             <p className="mt-1 font-medium text-slate-200">
               {number(car.mileage_km)} km
             </p>
           </div>
 
           <div>
-            <p className="text-xs text-slate-500">Location</p>
+            <p className="text-xs text-slate-400">Location</p>
             <p className="mt-1 truncate font-medium text-slate-200">
               {car.location}
             </p>
@@ -449,25 +448,25 @@ export default function MyListingsPage() {
             label="Total Listings"
             value={loading ? "—" : number(stats.count)}
             subtitle="Vehicles in your account"
-            icon="🚘"
+            icon="car"
           />
           <StatCard
             label="Total Asking Value"
             value={loading ? "—" : money(stats.value)}
             subtitle="Combined advertised prices"
-            icon="💰"
+            icon="money"
           />
           <StatCard
             label="Average Asking Price"
             value={loading ? "—" : money(stats.average)}
             subtitle="Based on your inventory"
-            icon="📊"
+            icon="chart"
           />
           <StatCard
             label="Listings With Photos"
             value={loading ? "—" : `${stats.withPhotos}/${stats.count}`}
             subtitle="Vehicles with uploaded images"
-            icon="📷"
+            icon="camera"
           />
         </section>
 
@@ -506,7 +505,7 @@ export default function MyListingsPage() {
                   setSearch(event.target.value)
                 }
                 placeholder="Search make, model, location or stock ID..."
-                className="w-full rounded-xl border border-white/10 bg-[#0b1424] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                className="w-full rounded-xl border border-white/10 bg-[#0b1424] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-400 focus:border-blue-500"
               />
             </label>
 
@@ -552,26 +551,17 @@ export default function MyListingsPage() {
               <span className="sr-only">Loading listings</span>
             </div>
           ) : error && listings.length === 0 ? null : listings.length === 0 ? (
-            <div className="mt-6 rounded-2xl border border-white/10 bg-[#111c2e] px-6 py-16 text-center">
-              <div className="text-5xl" aria-hidden="true">
-                🚗
-              </div>
-
-              <h3 className="mt-5 text-2xl font-bold">
-                Your garage is empty
-              </h3>
-
-              <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-400">
-                Add your first vehicle and start building your
-                REVV inventory.
-              </p>
-
-              <Link
-                href="/sell"
-                className="mt-7 inline-block rounded-xl bg-blue-600 px-6 py-3 font-semibold hover:bg-blue-500"
-              >
-                Add Your First Vehicle
-              </Link>
+            <div className="mt-6 rounded-2xl border border-white/10 bg-[#111c2e]">
+              <EmptyState
+                className="py-14"
+                title="Your garage is empty"
+                detail="Add your first vehicle and start building your REVV inventory."
+                action={
+                  <Link href="/sell" className="revv-btn-primary inline-flex min-h-11 items-center rounded-xl px-6 text-sm font-semibold">
+                    Add your first vehicle
+                  </Link>
+                }
+              />
             </div>
           ) : (
             <>

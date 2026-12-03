@@ -3,6 +3,9 @@
 
 import SignInRequired from "@/components/SignInRequired";
 import Link from "next/link";
+import RevvIcon from "@/components/RevvIcon";
+import RevvLoader from "@/components/RevvLoader";
+import EmptyState from "@/components/EmptyState";
 import {
   useCallback,
   useEffect,
@@ -369,7 +372,7 @@ export default function SellerStudioPage() {
 
           <div className="flex items-center gap-4">
             {updatedAt && (
-              <span className="hidden text-xs text-slate-500 sm:inline">
+              <span className="hidden text-xs text-slate-400 sm:inline">
                 Updated{" "}
                 {updatedAt.toLocaleTimeString("en-NZ", {
                   hour: "numeric",
@@ -400,9 +403,7 @@ export default function SellerStudioPage() {
         )}
 
         {loading ? (
-          <div className="mt-8 rounded-2xl bg-[#111E32] p-12 text-center text-slate-400">
-            Loading your garage...
-          </div>
+          <RevvLoader className="mt-8" label="Loading your garage" />
         ) : !overview && error === SIGNED_OUT ? (
           <div className="mt-8">
             <SignInRequired what="Seller Studio" detail="Manage your listings, see views and enquiries, and track offers in one place." />
@@ -479,7 +480,7 @@ export default function SellerStudioPage() {
                   className="rounded-xl border border-white/10 bg-[#0B192D] p-5 transition hover:border-blue-400/40"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-2xl">🤝</span>
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/10 text-blue-300"><RevvIcon name="offer" /></span>
                     <span className="text-3xl font-black text-blue-300">
                       {totals?.offers_awaiting_you ?? 0}
                     </span>
@@ -499,7 +500,7 @@ export default function SellerStudioPage() {
                   className="rounded-xl border border-white/10 bg-[#0B192D] p-5 transition hover:border-blue-400/40"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-2xl">💬</span>
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/10 text-blue-300"><RevvIcon name="message" /></span>
                     <span className="text-3xl font-black text-blue-300">
                       {totals?.unread_messages ?? 0}
                     </span>
@@ -516,8 +517,8 @@ export default function SellerStudioPage() {
               </div>
 
               {attentionCount === 0 && (
-                <p className="mt-5 text-sm text-emerald-300">
-                  ✓ You’re all caught up.
+                <p className="mt-5 inline-flex items-center gap-2 text-sm text-emerald-300">
+                  <RevvIcon name="check" className="h-4 w-4" /> You’re all caught up.
                 </p>
               )}
             </section>
@@ -589,7 +590,7 @@ export default function SellerStudioPage() {
                           From {offer.buyer_name}
                         </p>
 
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-slate-400">
                           Updated {formatDate(offer.updated_at)}
                         </p>
 
@@ -645,7 +646,7 @@ export default function SellerStudioPage() {
                   }
                   placeholder="Search by make, model or year..."
                   aria-label="Search vehicles"
-                  className="min-w-[190px] flex-1 rounded-xl border border-white/10 bg-[#111E32] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                  className="min-w-[190px] flex-1 rounded-xl border border-white/10 bg-[#111E32] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500"
                 />
 
                 <select
@@ -668,22 +669,28 @@ export default function SellerStudioPage() {
               </div>
 
               {filteredListings.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-white/10 bg-[#111E32] p-10 text-center">
-                  <p className="text-3xl">🚘</p>
-                  <h3 className="mt-4 font-bold">
-                    No matching vehicles
-                  </h3>
-
-                  <p className="mt-2 text-sm text-slate-400">
-                    Try another search or manage your listings.
-                  </p>
-
-                  <Link
-                    href="/my-listings"
-                    className="mt-5 inline-block text-sm font-bold text-blue-300"
-                  >
-                    Go to My Listings →
-                  </Link>
+                <div className="mt-6 rounded-2xl border border-white/10 bg-[#111E32]">
+                  {(overview?.listings.length ?? 0) === 0 ? (
+                    <EmptyState
+                      title="No vehicles listed yet"
+                      detail="List your first car and its views, saves and offers will show up here."
+                      action={
+                        <Link href="/sell" className="revv-btn-primary inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold">
+                          + List a vehicle
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      title="No matching vehicles"
+                      detail="Try another search or filter."
+                      action={
+                        <Link href="/my-listings" className="inline-flex min-h-11 items-center text-sm font-bold text-blue-300 hover:text-blue-200">
+                          Go to My Listings →
+                        </Link>
+                      }
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="mt-6 grid gap-5">
@@ -857,7 +864,7 @@ export default function SellerStudioPage() {
 
             {/* FOOTER */}
 
-            <p className="mt-10 text-xs leading-6 text-slate-500">
+            <p className="mt-10 text-xs leading-6 text-slate-400">
               View counts currently measure signed-in visitor
               activity per NZ calendar day, excluding your own
               visits. Watchlist totals reflect current saves.
