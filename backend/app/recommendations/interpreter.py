@@ -598,8 +598,11 @@ class ClaudePreferenceInterpreter:
     rules with a visible note, so search never breaks or silently changes.
     """
 
-    def __init__(self, client=None, model=None, timeout=None):
+    def __init__(self, client=None, model=None, timeout=None, usage_hook=None):
         self.client = client
+        # Called with response.usage after every model call, so the shared daily
+        # spend cap counts finder traffic (see app/ai/metered.py).
+        self.usage_hook = usage_hook
         self.model = model or os.getenv("REVV_AI_MODEL", "claude-opus-5-5")
         self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "10"))
         self.rules = RuleBasedPreferenceInterpreter()
@@ -637,6 +640,11 @@ class ClaudePreferenceInterpreter:
             return self._fallback(text, f"AI service error {error.status_code}")
         except Exception:  # malformed output or validation failure
             return self._fallback(text, "the AI response could not be validated")
+        if self.usage_hook is not None:
+            try:
+                self.usage_hook(response.usage)
+            except Exception:  # accounting must never break search
+                pass
         if response.stop_reason == "refusal" or response.parsed_output is None:
             return self._fallback(text, "the AI declined this description")
         return self._convert(text, response.parsed_output)

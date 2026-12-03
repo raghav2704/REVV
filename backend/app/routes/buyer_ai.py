@@ -3,6 +3,7 @@
 POST /api/v1/cars/{id}/ask                     question about one listing, grounded in its fields
 GET  /api/v1/cars/{id}/ownership-cost          total cost of ownership estimate (rules only)
 POST /api/v1/saved-searches/interpret          plain-English alert -> saved-search filters (preview only)
+POST /api/v1/cars/compare-insight              2-3 listings: cost of ownership, leaders, trade-off summary
 
 All routes need a signed-in session (they cost compute and, for /ask, model
 spend). Listings must be active, except that the listing's owner or an admin
@@ -16,14 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.orm import Session
 
-from app.ai.config import settings
+from app.ai.compare import compare as compare_cars
 from app.ai.listing_qa import ask as ask_listing
-from app.ai.usage import BudgetExceeded, ensure_budget
+from app.ai.metered import metered_interpreter
 from app.analytics import ownership
 from app.database import SessionLocal
 from app.models import Vehicle
 from app.models.user import User
-from app.recommendations.interpreter import RuleBasedPreferenceInterpreter, get_interpreter
 from app.recommendations.schemas import FinderRequest
 from app.routes.auth import get_current_user
 from app.routes.saved_searches import LISTS, SCALARS, new_matches
@@ -171,14 +171,8 @@ def interpret_alert(
     verify_write_origin(request)
     auth_rate_limit(request, "alert_interpret_ip", 20, 60)
     auth_rate_limit(request, "alert_interpret_user", 60, 3600, identity=str(user.id))
-    interpreter = get_interpreter()
-    notes: list[str] = []
-    if settings().claude_enabled:
-        try:
-            ensure_budget(db)
-        except BudgetExceeded:
-            interpreter = RuleBasedPreferenceInterpreter()
-            notes.append("REVV's AI has reached today's limit, so the free rule-based reader was used.")
+    interpreter, cap_note = metered_interpreter(db, "alert_interpreter")
+    notes: list[str] = [cap_note] if cap_note else []
     interpretation = interpreter.interpret(payload.text)
     inferred = {key: value for key, value in interpretation.inferred.items() if key not in {"priorities", "criterion_importance"}}
     inferred["exclude_demo"] = True  # alerts are for real cars
@@ -204,4 +198,50 @@ def interpret_alert(
         "provider": interpretation.provider,
         "notes": notes + interpretation.notes[:3],
         "saved": False,
+    }
+
+
+class CompareIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vehicle_ids: list[int] = Field(min_length=2, max_length=3)
+    km_per_year: int = Field(12_000, ge=2_000, le=60_000)
+    years: int = Field(3, ge=1, le=5)
+
+    @field_validator("vehicle_ids")
+    @classmethod
+    def distinct(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("Choose different listings")
+        return value
+
+
+COMPARE_NOTES = {
+    "budget": "REVV's AI has reached today's limit, so this summary uses REVV's rules.",
+    "rejected": "The AI summary didn't pass REVV's accuracy check, so this summary uses REVV's rules.",
+    "error": "REVV's AI is unavailable right now, so this summary uses REVV's rules.",
+}
+
+
+@router.post("/api/v1/cars/compare-insight")
+def compare_insight(
+    payload: CompareIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    verify_write_origin(request)
+    auth_rate_limit(request, "compare_insight_ip", 20, 60)
+    auth_rate_limit(request, "compare_insight_user", 60, 3600, identity=str(user.id))
+    cars = [visible_listing(db, vehicle_id, user) for vehicle_id in payload.vehicle_ids]
+    result = compare_cars(db, cars, payload.km_per_year, payload.years)
+    return {
+        "cars": result.cars,
+        "leaders": result.leaders,
+        "summary": result.summary,
+        "provider": result.provider,
+        "notice": COMPARE_NOTES.get(result.fallback_reason or ""),
+        "km_per_year": payload.km_per_year,
+        "years": payload.years,
+        "assumptions": result.assumptions,
+        "disclaimer": "Estimates from recorded listing details and typical NZ costs. Not a quote, a valuation or advice on which car to buy.",
     }

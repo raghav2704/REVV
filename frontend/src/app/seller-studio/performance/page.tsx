@@ -6,6 +6,8 @@ import SignInRequired from "@/components/SignInRequired";
 import ViewsChart, { type PriceMarker, type ViewPoint } from "@/components/seller/ViewsChart";
 import ListingToolsPanel, { type ToolsListing } from "@/components/seller/ListingToolsPanel";
 import InventoryReview from "@/components/seller/InventoryReview";
+import DashboardAsk from "@/components/seller/DashboardAsk";
+import Sparkline from "@/components/charts/Sparkline";
 import FunnelChart, { type FunnelStage } from "@/components/charts/FunnelChart";
 import DaysOnMarketChart, { type DaysOnMarket } from "@/components/charts/DaysOnMarketChart";
 import MarketScatter, { type ScatterComparable } from "@/components/charts/MarketScatter";
@@ -46,6 +48,7 @@ type ListingMetrics = {
   photos: number;
   missing_specs: string[];
   price_position: PricePosition | null;
+  views_daily_14d?: number[];
 };
 
 type Insight = {
@@ -428,7 +431,7 @@ export default function PerformancePage() {
                   />
                 </section>
 
-                <div className="mt-5">
+                <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                   <InventoryReview
                     onFocusListing={(id) => focusOn(id, true)}
                     onOpenPricing={(id) => {
@@ -436,6 +439,7 @@ export default function PerformancePage() {
                       if (row) openTools(row, "pricing");
                     }}
                   />
+                  <DashboardAsk onFocusListing={(id) => focusOn(id, true)} />
                 </div>
 
                 <div ref={chartsRef} className="mt-5 grid scroll-mt-24 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -630,6 +634,12 @@ export default function PerformancePage() {
                           </div>
                           <PositionBadge position={row.price_position} />
                         </div>
+                        {row.views_daily_14d && (
+                          <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
+                            <Sparkline values={row.views_daily_14d} width={120} />
+                            <span>views, last 14 days</span>
+                          </div>
+                        )}
                         <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
                           {([["Views 7d", row.views_7d], ["Watch", row.watchers], ["Enquiries", row.enquiries], ["Offers", row.offers]] as const).map(([label, value]) => (
                             <div key={label} className="rounded-lg bg-white/[0.03] py-2">
@@ -662,10 +672,15 @@ export default function PerformancePage() {
 
                   {/* Table from md */}
                   <div className="mt-4 hidden overflow-x-auto md:block">
-                    <table className="w-full min-w-[980px] text-left text-sm">
+                    <table className="w-full min-w-[1080px] text-left text-sm">
                       <thead>
                         <tr className="border-y border-white/[0.06] text-[11px] uppercase tracking-wider text-slate-400">
-                          {COLUMNS.map((column) => (
+                          {COLUMNS.map((column) => [
+                            column.key === "views_7d" && (
+                              <th key="trend" scope="col" className="px-3 py-2.5 text-right font-semibold">
+                                Trend 14d
+                              </th>
+                            ),
                             <th
                               key={column.key}
                               scope="col"
@@ -678,8 +693,8 @@ export default function PerformancePage() {
                                   {sort.direction === "asc" ? "↑" : "↓"}
                                 </span>
                               </button>
-                            </th>
-                          ))}
+                            </th>,
+                          ])}
                           <th scope="col" className="px-3 py-2.5 pr-6 text-right font-semibold">
                             <span className="sr-only">Actions</span>
                           </th>
@@ -697,6 +712,9 @@ export default function PerformancePage() {
                                 {row.is_demo && <span className="font-bold text-amber-300">DEMO</span>}
                                 {row.photos === 0 && <span className="text-rose-300">No photos</span>}
                               </div>
+                            </td>
+                            <td className="px-3 text-right">
+                              {row.views_daily_14d && <Sparkline values={row.views_daily_14d} />}
                             </td>
                             <td className="px-3 text-right tabular">{row.views_7d}</td>
                             <td className="px-3 text-right tabular">{row.views_30d}</td>

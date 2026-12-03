@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import CompareInsight from "./CompareInsight";
 import { money, type RecommendationMatch } from "./RecommendationCard";
 
 export default function VehicleComparison({
@@ -11,6 +12,8 @@ export default function VehicleComparison({
   clear: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The AI comparison is only fetched while the dialog is open.
+  const [open, setOpen] = useState(false);
   const rows: {
     label: string;
     value: (item: RecommendationMatch) => string;
@@ -97,7 +100,10 @@ export default function VehicleComparison({
             <button
               type="button"
               disabled={matches.length < 2}
-              onClick={() => dialog.current?.showModal()}
+              onClick={() => {
+                setOpen(true);
+                dialog.current?.showModal();
+              }}
               className="min-h-11 rounded-xl bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-40"
             >
               Compare vehicles ↗
@@ -107,6 +113,7 @@ export default function VehicleComparison({
       </div>
       <dialog
         ref={dialog}
+        onClose={() => setOpen(false)}
         aria-labelledby="comparison-heading"
         className="fixed inset-0 m-auto max-h-[90svh] w-[min(1100px,95vw)] overflow-auto rounded-2xl border border-[#354e70] bg-[#0c192c] p-5 text-white shadow-2xl backdrop:bg-slate-950/85 sm:p-8"
       >
@@ -133,6 +140,7 @@ export default function VehicleComparison({
           score is not a vehicle-quality rating. Listings can change; check the
           detail page before enquiring.
         </p>
+        {open && matches.length >= 2 && <CompareInsight vehicleIds={matches.map((item) => item.vehicle.id)} />}
         <p className="mb-3 text-xs text-blue-300 sm:hidden">Swipe across the table to compare all selected vehicles →</p>
         <div
           className="overflow-x-auto"

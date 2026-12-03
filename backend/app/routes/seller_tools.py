@@ -6,6 +6,7 @@ GET  /api/v1/seller/listings/{id}/pricing                  price guidance (owner
 POST /api/v1/seller/listings/{id}/description-draft        draft description (owner or admin)
 POST /api/v1/seller/inventory-review                        reprice / fix / hold review of the caller's stock
 POST /api/v1/seller/conversations/{id}/reply-draft          reply draft for the conversation's seller only
+POST /api/v1/seller/ask                                     plain-English question about the caller's own figures
 
 Every route needs a signed-in session. Listing routes check ownership on the
 server (admins may inspect any listing), returning 404 for unknown listings and
@@ -17,10 +18,12 @@ Nothing here reveals who viewed, watched or enquired about a listing.
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.ai.dashboard_qa import EXAMPLES as DASHBOARD_EXAMPLES
+from app.ai.dashboard_qa import answer as dashboard_answer
 from app.ai.inventory import review as inventory_review_for
 from app.ai.lead_reply import draft_reply
 
@@ -199,4 +202,40 @@ def reply_draft(
         "placeholders": draft.placeholders,
         "review_required": True,
         "guidance": "Draft only: nothing has been sent. Fill in anything in [brackets], check every detail, then send.",
+    }
+
+
+class DashboardQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=3, max_length=300)
+
+    @field_validator("question")
+    @classmethod
+    def clean(cls, value):
+        if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
+            raise ValueError("Unsupported control character")
+        return value.strip()
+
+
+@router.post("/ask")
+def ask_dashboard(
+    payload: DashboardQuestion,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Answers only from the caller's own listings (admins included: their own stock)."""
+    verify_write_origin(request)
+    auth_rate_limit(request, "dashboard_qa_ip", 20, 60)
+    auth_rate_limit(request, "dashboard_qa_user", 60, 3600, identity=str(user.id))
+    result = dashboard_answer(db, user.id, payload.question)
+    return {
+        "answer": result.text,
+        "provider": result.provider,
+        "notice": AI_NOTES.get(result.fallback_reason or ""),
+        "intent": result.intent,
+        "metric": result.metric,
+        "rows": result.rows,
+        "highlight_vehicle_ids": result.highlight_vehicle_ids,
+        "examples": DASHBOARD_EXAMPLES,
     }
