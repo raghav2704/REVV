@@ -201,7 +201,7 @@ export default function Navbar() {
 
               {/* ACCOUNT */}
 
-              <div className="flex min-h-11 items-center gap-2 xl:min-h-0" title={user.full_name}>
+              <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined} className="revv-press flex min-h-11 items-center gap-2 rounded-full hover:opacity-90 xl:min-h-0" title={`${user.full_name}: your account`}>
                 <div aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-bold ring-1 ring-white/20">
                   {user.full_name.charAt(0).toUpperCase()}
                 </div>
@@ -209,7 +209,8 @@ export default function Navbar() {
                 <span className="max-w-32 truncate text-zinc-300 xl:sr-only">
                   {user.full_name.split(" ")[0]}
                 </span>
-              </div>
+                <span className="sr-only">Your account</span>
+              </Link>
 
               {/* LOGOUT */}
 

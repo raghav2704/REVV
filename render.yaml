@@ -101,4 +101,6 @@ services:
           property: hostport
       - key: REVV_BETA_CODE            # the private-beta access code you give testers
         sync: false
+      - key: REVV_PUBLIC_URL           # e.g. https://revv-web.onrender.com
+        sync: false
       - fromGroup: revv-shared

@@ -30,7 +30,9 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import Vehicle
 from app.models.user import User
-from app.routes.auth import get_current_user
+from app.routes.auth import get_current_user, get_optional_current_user
+from app.analytics.views import record_view
+from app.security import auth_rate_limit
 
 
 router = APIRouter(
@@ -326,41 +328,18 @@ def register_view(
     vehicle_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_optional_current_user),
 ):
     protect_write(request)
+    # Signed-in viewers are limited per account; signed-out visitors per address.
+    if user is not None:
+        auth_rate_limit(request, "listing_view_user", 120, 60, identity=str(user.id))
+    else:
+        auth_rate_limit(request, "listing_view_ip", 120, 60)
     vehicle = public_vehicle(db, vehicle_id)
-
-    # Seller views must never inflate their metrics.
-    if vehicle.owner_id == user.id:
-        return {"ok": True, "counted": False}
-
-    result = db.execute(
-        text("""
-            INSERT INTO vehicle_view_events (
-                vehicle_id,
-                viewer_id,
-                viewed_on
-            )
-            VALUES (
-                :vehicle_id,
-                :viewer_id,
-                (NOW() AT TIME ZONE 'Pacific/Auckland')::date
-            )
-            ON CONFLICT DO NOTHING
-        """),
-        {
-            "vehicle_id": vehicle_id,
-            "viewer_id": user.id,
-        },
-    )
-
-    db.commit()
-
-    return {
-        "ok": True,
-        "counted": result.rowcount > 0,
-    }
+    # De-duplicated per viewer, listing and NZ day; owner and bot views never count.
+    result = record_view(db, vehicle, user, request)
+    return {"ok": True, "counted": result["counted"]}
 
 
 # -----------------------------------------

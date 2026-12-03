@@ -36,3 +36,15 @@ export function safeNext(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/";
   return value.slice(0, 500);
 }
+
+/**
+ * The address visitors use, for absolute redirects from route handlers (whose
+ * request.url can report the internal host). REVV_PUBLIC_URL wins when set.
+ */
+export function siteOrigin(request: { headers: Headers; nextUrl: URL }): string {
+  const configured = process.env.REVV_PUBLIC_URL?.replace(/\/$/, "");
+  if (configured) return configured;
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol.replace(":", "");
+  return host ? `${proto}://${host}` : request.nextUrl.origin;
+}

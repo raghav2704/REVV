@@ -333,12 +333,20 @@ export default function SellerStudioPage() {
             </p>
           </div>
 
-          <Link
-            href="/sell"
-            className="rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold transition hover:bg-blue-500"
-          >
-            + List a Vehicle
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/seller-studio/performance"
+              className="rounded-xl border border-white/15 px-5 py-3.5 text-sm font-bold text-slate-100 transition hover:border-blue-400/50 hover:text-white"
+            >
+              Performance &amp; pricing
+            </Link>
+            <Link
+              href="/sell"
+              className="rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold transition hover:bg-blue-500"
+            >
+              + List a Vehicle
+            </Link>
+          </div>
         </div>
 
         {/* ACCOUNT BAR */}

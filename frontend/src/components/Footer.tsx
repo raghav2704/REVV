@@ -17,6 +17,14 @@ const COLUMNS = [
       { href: "/saved-searches", label: "Saved searches" },
       { href: "/messages", label: "Messages" },
       { href: "/my-listings", label: "My listings" },
+      { href: "/account", label: "Account" },
+    ],
+  },
+  {
+    title: "REVV",
+    links: [
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/terms", label: "Terms of use" },
     ],
   },
 ];
@@ -25,7 +33,7 @@ export default function Footer() {
   return (
     <footer className="relative mt-0 overflow-hidden border-t border-white/[0.07] bg-[#04080f] text-white">
       <div className="revv-grid-bg pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-      <div className="relative mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="relative mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" aria-label="REVV home" className="inline-flex rounded-lg">
             <RevvLogo motion="hover" />
