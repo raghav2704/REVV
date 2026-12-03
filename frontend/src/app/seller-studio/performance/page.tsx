@@ -175,11 +175,12 @@ export default function PerformancePage() {
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "views_7d", direction: "desc" });
   const [tools, setTools] = useState<{ listing: ToolsListing; tab: "pricing" | "description" } | null>(null);
-  const loading = useRef(false);
+  // The latest request wins: switching range mid-load must never leave an
+  // older range's figures on screen.
+  const latest = useRef(0);
 
   const load = useCallback(async (range: number) => {
-    if (loading.current) return;
-    loading.current = true;
+    const request = ++latest.current;
     setRefreshing(true);
     try {
       const response = await fetch(`/api/v1/seller/analytics?days=${range}`, { credentials: "include", cache: "no-store" });
@@ -188,10 +189,12 @@ export default function PerformancePage() {
       if (!response.ok || !body || !Array.isArray(body.listings)) {
         throw new Error(typeof body?.detail === "string" ? body.detail : "Couldn't load your listing performance.");
       }
+      if (request !== latest.current) return;
       setData(body as Analytics);
       setState("ready");
       setError("");
     } catch (err) {
+      if (request !== latest.current) return;
       if (err instanceof SignedOut) {
         setState("signed-out");
       } else {
@@ -199,8 +202,7 @@ export default function PerformancePage() {
         setState((current) => (current === "ready" ? "ready" : "error"));
       }
     } finally {
-      loading.current = false;
-      setRefreshing(false);
+      if (request === latest.current) setRefreshing(false);
     }
   }, []);
 
