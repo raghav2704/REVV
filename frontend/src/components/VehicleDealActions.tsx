@@ -39,6 +39,14 @@ export default function VehicleDealActions({
     let active = true;
 
     async function initialize() {
+      // Counted server-side at most once per viewer, car and NZ day; signed-out
+      // visitors are keyed by a salted hash, never a stored IP. Owner views and
+      // bots are excluded there.
+      void fetch(`${API}/api/v1/deals/vehicles/${vehicleId}/view`, {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => undefined);
+
       try {
         const me = await fetch(`${API}/api/v1/auth/me`, {
           credentials: "include",
@@ -58,14 +66,6 @@ export default function VehicleDealActions({
           if (active) setWatched(Boolean(data.watched));
         }
 
-        // Counts at most once per user, car and NZ day.
-        await fetch(
-          `${API}/api/v1/deals/vehicles/${vehicleId}/view`,
-          {
-            method: "POST",
-            credentials: "include",
-          }
-        );
       } catch {
         // Page remains usable if analytics is unavailable.
       }
