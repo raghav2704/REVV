@@ -65,3 +65,34 @@ account (Resend or Postmark), the Claude API key, and a review of the privacy po
 **Next**
 - Merge dealer analytics, deploy the private beta, verify it live (including the real visitor IP).
 - Then Sprint 1: offer expiry, notification centre, watchlist price alerts, message blocking.
+
+## Day 3 — 4 December 2026
+
+**Done**
+- **Merged** `ai-dealer-features` (AI-first dealer analytics, buyer AI) and `3d-refinement` (3D car mark,
+  site polish) into the release branch after resolving overlaps; all checks pass. `marketing` is still
+  local to its session and not merged.
+- **Sprint 1 — complete:**
+  - **Offer expiry** (migration 013): offers and counter-offers lapse after 72 hours without a response
+    (`REVV_OFFER_TTL_HOURS`); each counter resets the clock; acting on an expired offer is refused; the
+    buyer can make a fresh offer afterwards with the full history kept. Deal Room shows "Expired" and
+    "respond within 2 days 4 hours".
+  - **Notification centre** (migration 014): a bell with an unread count in the nav. Database triggers
+    create notifications for new messages (grouped per conversation, no message text), offers, counters,
+    accept/decline/withdraw, expiries and **price drops on watched cars** — so nothing can be missed.
+  - **Blocking and spam protection** (migration 015): block someone you've talked to (stops their
+    messages and new offers to you; unblock any time); at most 15 new conversations per hour and
+    5 messages in a row without a reply.
+- All backend tests pass; lint, types and production build are clean.
+
+**Not verified yet**
+- The bell and Block button while signed in (I can't sign in as you); covered by API tests and will be
+  checked on the live beta.
+
+**Needs you**
+- OK to push the release branch (the push needs your explicit yes each time).
+- Render sign-in, Resend account, and a read of `/privacy` and `/terms` (unchanged from Day 2).
+
+**Next**
+- Sprint 2 (dealer accounts, organisations, branches, staff roles, verification, audit log) — starting
+  with the data model and backend permissions.

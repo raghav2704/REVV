@@ -1,6 +1,7 @@
 
 "use client";
 
+import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -198,6 +199,8 @@ export default function Navbar() {
                   Admin Dashboard
                 </Link>
               )}
+
+              <NotificationBell />
 
               {/* ACCOUNT */}
 

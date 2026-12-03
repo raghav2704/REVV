@@ -13,6 +13,7 @@ Offers represent an agreement in principle only.
 No payment or vehicle ownership transfer occurs here.
 """
 
+import os
 from datetime import datetime
 from app.security import verify_write_origin as protect_write
 
@@ -46,7 +47,22 @@ TERMINAL_STATUSES = {
     "accepted",
     "declined",
     "withdrawn",
+    "expired",
 }
+# Statuses after which the buyer may start a fresh negotiation on the same car.
+REOPENABLE_STATUSES = {"declined", "withdrawn", "expired"}
+# How long the other side has to respond to an offer or counter-offer.
+OFFER_TTL_HOURS = max(1, min(24 * 14, int(os.getenv("REVV_OFFER_TTL_HOURS", "72"))))
+
+
+def expire_due_offers(db: Session) -> None:
+    """Mark pending offers past their deadline as expired (cheap, indexed)."""
+    db.execute(
+        text(
+            """UPDATE vehicle_offers SET status = 'expired', updated_at = NOW()
+               WHERE status IN ('pending_seller', 'pending_buyer') AND expires_at <= NOW()"""
+        )
+    )
 
 
 def get_db():
@@ -115,6 +131,7 @@ def offer_row(
             o.current_amount_nzd,
             o.conditions,
             o.status,
+            o.expires_at,
             o.created_at,
             o.updated_at,
             v.year,
@@ -351,6 +368,8 @@ def seller_overview(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    expire_due_offers(db)
+    db.commit()
     rows = db.execute(
         text("""
             SELECT
@@ -457,23 +476,32 @@ def create_offer(
 
     conditions = normalize_conditions(payload.conditions)
 
+    blocked = db.execute(
+        text("SELECT 1 FROM user_blocks WHERE blocker_id = :seller AND blocked_id = :buyer"),
+        {"seller": vehicle.owner_id, "buyer": user.id},
+    ).first()
+    if blocked is not None:
+        raise HTTPException(status_code=403, detail="You can't make offers on this seller's listings.")
+
     try:
         enforce_offer_rate_limit(db, user.id)
 
+        expire_due_offers(db)
         existing = db.execute(
             text("""
-                SELECT id
+                SELECT id, status
                 FROM vehicle_offers
                 WHERE vehicle_id = :vehicle_id
                   AND buyer_id = :buyer_id
+                FOR UPDATE
             """),
             {
                 "vehicle_id": vehicle_id,
                 "buyer_id": user.id,
             },
-        ).scalar_one_or_none()
+        ).mappings().first()
 
-        if existing is not None:
+        if existing is not None and existing["status"] not in REOPENABLE_STATUSES:
             raise HTTPException(
                 status_code=409,
                 detail=(
@@ -481,6 +509,23 @@ def create_offer(
                     "this vehicle. Open your existing offer."
                 ),
             )
+
+        if existing is not None:
+            # Fresh offer after a declined, withdrawn or expired one; history is kept as events.
+            db.execute(
+                text("""
+                    UPDATE vehicle_offers
+                    SET current_amount_nzd = :amount, conditions = :conditions,
+                        status = 'pending_seller', updated_at = NOW(),
+                        expires_at = NOW() + make_interval(hours => CAST(:ttl AS INTEGER))
+                    WHERE id = :offer_id
+                """),
+                {"amount": payload.amount_nzd, "conditions": conditions,
+                 "ttl": OFFER_TTL_HOURS, "offer_id": existing["id"]},
+            )
+            add_offer_event(db, existing["id"], user.id, "offer", payload.amount_nzd, conditions)
+            db.commit()
+            return {"offer_id": existing["id"], "status": "pending_seller", "reopened": True}
 
         offer_id = db.execute(
             text("""
@@ -490,7 +535,8 @@ def create_offer(
                     seller_id,
                     current_amount_nzd,
                     conditions,
-                    status
+                    status,
+                    expires_at
                 )
                 VALUES (
                     :vehicle_id,
@@ -498,7 +544,8 @@ def create_offer(
                     :seller_id,
                     :amount,
                     :conditions,
-                    'pending_seller'
+                    'pending_seller',
+                    NOW() + make_interval(hours => CAST(:ttl AS INTEGER))
                 )
                 RETURNING id
             """),
@@ -508,6 +555,7 @@ def create_offer(
                 "seller_id": vehicle.owner_id,
                 "amount": payload.amount_nzd,
                 "conditions": conditions,
+                "ttl": OFFER_TTL_HOURS,
             },
         ).scalar_one()
 
@@ -540,6 +588,8 @@ def list_offers(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    expire_due_offers(db)
+    db.commit()
     rows = db.execute(
         text("""
             SELECT
@@ -550,6 +600,7 @@ def list_offers(
                 o.current_amount_nzd,
                 o.conditions,
                 o.status,
+                o.expires_at,
                 o.created_at,
                 o.updated_at,
                 v.year,
@@ -578,6 +629,8 @@ def get_offer(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    expire_due_offers(db)
+    db.commit()
     offer = offer_row(db, offer_id, user.id)
 
     history = db.execute(
@@ -637,6 +690,19 @@ def respond_to_offer(
             user.id,
             lock=True,
         )
+
+        if offer["status"] in ("pending_seller", "pending_buyer") and offer["expires_at"] is not None:
+            now = db.execute(text("SELECT NOW()")).scalar_one()
+            if offer["expires_at"] <= now:
+                db.execute(
+                    text("UPDATE vehicle_offers SET status = 'expired', updated_at = NOW() WHERE id = :id"),
+                    {"id": offer_id},
+                )
+                db.commit()
+                raise HTTPException(
+                    status_code=409,
+                    detail="This offer expired before anyone responded. The buyer can make a new offer.",
+                )
 
         if offer["status"] in TERMINAL_STATUSES:
             raise HTTPException(
@@ -727,7 +793,10 @@ def respond_to_offer(
                     current_amount_nzd = :amount,
                     conditions = :conditions,
                     status = :status,
-                    updated_at = NOW()
+                    updated_at = NOW(),
+                    expires_at = CASE WHEN CAST(:status AS VARCHAR) IN ('pending_seller', 'pending_buyer')
+                                      THEN NOW() + make_interval(hours => CAST(:ttl AS INTEGER))
+                                      ELSE expires_at END
                 WHERE id = :offer_id
             """),
             {
@@ -735,6 +804,7 @@ def respond_to_offer(
                 "conditions": conditions,
                 "status": next_status,
                 "offer_id": offer_id,
+                "ttl": OFFER_TTL_HOURS,
             },
         )
 
@@ -766,6 +836,8 @@ def notification_summary(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    expire_due_offers(db)
+    db.commit()
     unread_messages = db.execute(
         text("""
             SELECT COUNT(*)

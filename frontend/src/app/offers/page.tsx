@@ -34,6 +34,7 @@ type Offer = {
   current_amount_nzd: number;
   conditions: string;
   status: string;
+  expires_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -91,7 +92,21 @@ const STATUS_TEXT: Record<string, string> = {
   accepted: "Agreed in Principle",
   declined: "Declined",
   withdrawn: "Withdrawn",
+  expired: "Expired",
 };
+
+/** "2 days 4 hours" / "3 hours" / "less than an hour" until a deadline. */
+function timeLeft(iso: string | null): string | null {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(ms) || ms <= 0) return null;
+  const hours = Math.floor(ms / 3_600_000);
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  if (days > 0) return `${days} day${days > 1 ? "s" : ""}${rest ? ` ${rest} hour${rest > 1 ? "s" : ""}` : ""}`;
+  if (hours > 0) return `${hours} hour${hours > 1 ? "s" : ""}`;
+  return "less than an hour";
+}
 
 async function api<T>(
   path: string,
@@ -424,7 +439,9 @@ export default function OffersPage() {
     "accepted",
     "declined",
     "withdrawn",
+    "expired",
   ].includes(selected?.status || "");
+  const remaining = selected && !isClosed ? timeLeft(selected.expires_at) : null;
 
   const card =
     "overflow-hidden rounded-2xl border border-white/10 bg-[#111E32]";
@@ -691,17 +708,23 @@ export default function OffersPage() {
                                 ? "Negotiation declined"
                                 : selected.status === "withdrawn"
                                   ? "Offer withdrawn"
-                                  : myTurn
+                                  : selected.status === "expired"
+                                    ? "Offer expired"
+                                    : myTurn
                                     ? "Your decision is needed"
                                     : `Waiting for ${otherName}`}
                           </h3>
 
                           <p className="mt-1 text-xs leading-5 text-slate-400">
-                            {isClosed
-                              ? "This negotiation is closed."
-                              : myTurn
-                                ? "Review the current proposal and make your move."
-                                : "You'll see updates here when the other person responds."}
+                            {selected.status === "expired"
+                              ? amBuyer
+                                ? "Nobody responded in time. You can make a new offer from the listing."
+                                : "Nobody responded in time, so this offer lapsed."
+                              : isClosed
+                                ? "This negotiation is closed."
+                                : myTurn
+                                  ? `Review the current proposal and make your move${remaining ? ` within ${remaining}` : ""}.`
+                                  : `You'll see updates here when the other person responds${remaining ? ` (they have ${remaining})` : ""}.`}
                           </p>
                         </div>
                       </div>

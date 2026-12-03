@@ -141,6 +141,8 @@ export default function MessagesPage() {
   const [error, setError] = useState("");
 
   const selectedIdRef = useRef<number | null>(null);
+  const [blockedIds, setBlockedIds] = useState<number[]>([]);
+  const [blockBusy, setBlockBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const firstLoadRef = useRef(true);
 
@@ -162,6 +164,51 @@ export default function MessagesPage() {
     selected !== undefined &&
     account !== null &&
     selected.seller_id === account.id;
+
+  const otherId =
+    selected && account
+      ? selected.buyer_id === account.id
+        ? selected.seller_id
+        : selected.buyer_id
+      : null;
+  const iBlocked = otherId !== null && blockedIds.includes(otherId);
+
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    api<{ data: { user_id: number }[] }>("/api/v1/messages/blocks")
+      .then((result) => {
+        if (active) setBlockedIds(result.data.map((row) => row.user_id));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [account]);
+
+  async function toggleBlock() {
+    if (otherId === null) return;
+    if (!iBlocked && !window.confirm(`Block ${otherName}? They won't be able to message you or make offers on your listings. You can unblock them later.`))
+      return;
+    setBlockBusy(true);
+    try {
+      if (iBlocked) {
+        await api(`/api/v1/messages/blocks/${otherId}`, { method: "DELETE" });
+        setBlockedIds((old) => old.filter((id) => id !== otherId));
+      } else {
+        await api("/api/v1/messages/blocks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: otherId }),
+        });
+        setBlockedIds((old) => [...old, otherId]);
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "That didn't work. Try again.");
+    } finally {
+      setBlockBusy(false);
+    }
+  }
 
   const refreshThreads = useCallback(async () => {
     const result = await api<{ data: Conversation[] }>(
@@ -647,12 +694,22 @@ export default function MessagesPage() {
                       </div>
                     </div>
 
-                    <Link
-                      href={`/cars/${selected.vehicle_id}`}
-                      className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-blue-200 transition hover:bg-white/10"
-                    >
-                      View vehicle →
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/cars/${selected.vehicle_id}`}
+                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-blue-200 transition hover:bg-white/10"
+                      >
+                        View vehicle →
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void toggleBlock()}
+                        disabled={blockBusy}
+                        className="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:border-red-400/50 hover:text-red-200 disabled:opacity-50"
+                      >
+                        {iBlocked ? "Unblock" : "Block"}
+                      </button>
+                    </div>
                   </div>
 
                   {/* MESSAGE HISTORY */}
@@ -757,7 +814,12 @@ export default function MessagesPage() {
                   {/* MESSAGE COMPOSER */}
 
                   <div className="border-t border-white/10 bg-[#132239] p-4 sm:p-5">
-                    {amSeller && selected && (
+                    {iBlocked && (
+                      <p role="status" className="mb-3 rounded-xl border border-amber-300/20 bg-amber-300/10 p-3 text-xs text-amber-100">
+                        You’ve blocked {otherName}. They can’t message you or make offers on your listings. Unblock them to reply.
+                      </p>
+                    )}
+                    {amSeller && selected && !iBlocked && (
                       <ReplyDraftButton
                         key={selected.id}
                         conversationId={selected.id}
@@ -788,7 +850,7 @@ export default function MessagesPage() {
                           }
                           maxLength={2000}
                           rows={2}
-                          disabled={sending}
+                          disabled={sending || iBlocked}
                           placeholder={`Write a message to ${otherName}...`}
                           className="w-full resize-none rounded-xl border border-white/15 bg-[#0B1628] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500"
                         />

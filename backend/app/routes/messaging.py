@@ -38,6 +38,8 @@ router = APIRouter(
 
 MAX_MESSAGE_LENGTH = 2000
 MAX_MESSAGES_PER_MINUTE = 10
+MAX_NEW_CONVERSATIONS_PER_HOUR = 15
+MAX_UNANSWERED_MESSAGES = 5
 
 
 def get_db():
@@ -147,6 +149,39 @@ def enforce_rate_limit(db: Session, user_id: int):
         )
 
 
+def block_state(db: Session, sender_id: int, recipient_id: int) -> str | None:
+    """'blocked_by_them', 'blocked_by_me' or None."""
+    rows = db.execute(
+        text("""SELECT blocker_id FROM user_blocks
+                WHERE (blocker_id = :a AND blocked_id = :b) OR (blocker_id = :b AND blocked_id = :a)"""),
+        {"a": sender_id, "b": recipient_id},
+    ).scalars().all()
+    if recipient_id in rows:
+        return "blocked_by_them"
+    if sender_id in rows:
+        return "blocked_by_me"
+    return None
+
+
+def refuse_if_blocked(db: Session, sender_id: int, recipient_id: int):
+    state = block_state(db, sender_id, recipient_id)
+    if state == "blocked_by_them":
+        raise HTTPException(status_code=403, detail="You can't message this person.")
+    if state == "blocked_by_me":
+        raise HTTPException(status_code=409, detail="You've blocked this person. Unblock them to send a message.")
+
+
+def enforce_spam_limits(db: Session, conversation_id: int, sender_id: int):
+    """Stops message blasts: no more than a few messages in a row without a reply."""
+    recent = db.execute(
+        text("""SELECT sender_id FROM messages WHERE conversation_id = :conversation
+                ORDER BY created_at DESC, id DESC LIMIT :n"""),
+        {"conversation": conversation_id, "n": MAX_UNANSWERED_MESSAGES},
+    ).scalars().all()
+    if len(recent) == MAX_UNANSWERED_MESSAGES and all(sender == sender_id for sender in recent):
+        raise HTTPException(status_code=429, detail="Wait for a reply before sending more messages.")
+
+
 def write_message(
     db: Session,
     conversation_id: int,
@@ -226,6 +261,23 @@ def start_conversation(
 
     try:
         enforce_rate_limit(db, user.id)
+        refuse_if_blocked(db, user.id, vehicle.owner_id)
+        started = db.execute(
+            text("""SELECT COUNT(*) FROM conversations
+                    WHERE buyer_id = :user AND created_at > NOW() - INTERVAL '1 hour'"""),
+            {"user": user.id},
+        ).scalar_one()
+        existing = db.execute(
+            text("SELECT id FROM conversations WHERE vehicle_id = :vehicle AND buyer_id = :user"),
+            {"vehicle": vehicle.id, "user": user.id},
+        ).scalar_one_or_none()
+        if existing is None and started >= MAX_NEW_CONVERSATIONS_PER_HOUR:
+            raise HTTPException(
+                status_code=429,
+                detail="You've started a lot of conversations recently. Please try again later.",
+            )
+        if existing is not None:
+            enforce_spam_limits(db, existing, user.id)
 
         conversation_id = db.execute(
             text("""
@@ -387,6 +439,9 @@ def conversation_messages(
     has_more = len(rows) > 50
     messages = [dict(row) for row in reversed(rows[:50])]
 
+    other = conversation["seller_id"] if conversation["buyer_id"] == user.id else conversation["buyer_id"]
+    conversation["block_state"] = block_state(db, user.id, other)
+    conversation["other_user_id"] = other
     return {
         "conversation": conversation,
         "messages": messages,
@@ -406,10 +461,13 @@ def send_message(
     user: User = Depends(get_current_user),
 ):
     protect_write(request)
-    require_participant(conversation_id, user, db)
+    conversation = require_participant(conversation_id, user, db)
+    recipient = conversation["seller_id"] if conversation["buyer_id"] == user.id else conversation["buyer_id"]
 
     try:
         enforce_rate_limit(db, user.id)
+        refuse_if_blocked(db, user.id, recipient)
+        enforce_spam_limits(db, conversation_id, user.id)
 
         message = write_message(
             db,
@@ -460,3 +518,53 @@ def mark_read(
     except Exception:
         db.rollback()
         raise
+
+
+# -----------------------------------------
+# BLOCKING
+# -----------------------------------------
+
+class BlockRequest(BaseModel):
+    user_id: int = Field(gt=0)
+
+
+@router.get("/blocks")
+def list_blocks(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.execute(
+        text("""SELECT b.blocked_id AS user_id, u.full_name, b.created_at
+                FROM user_blocks b JOIN users u ON u.id = b.blocked_id
+                WHERE b.blocker_id = :user ORDER BY b.created_at DESC"""),
+        {"user": user.id},
+    ).mappings().all()
+    return {"data": [dict(row) for row in rows]}
+
+
+@router.post("/blocks", status_code=status.HTTP_201_CREATED)
+def block_user(payload: BlockRequest, request: Request, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    protect_write(request)
+    # Only people you've actually talked to: no probing which accounts exist.
+    shared = db.execute(
+        text("""SELECT 1 FROM conversations
+                WHERE (buyer_id = :me AND seller_id = :them) OR (buyer_id = :them AND seller_id = :me) LIMIT 1"""),
+        {"me": user.id, "them": payload.user_id},
+    ).first()
+    if shared is None or payload.user_id == user.id:
+        raise HTTPException(status_code=404, detail="Conversation partner not found")
+    db.execute(
+        text("""INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (:me, :them)
+                ON CONFLICT DO NOTHING"""),
+        {"me": user.id, "them": payload.user_id},
+    )
+    db.commit()
+    return {"blocked": True}
+
+
+@router.delete("/blocks/{blocked_id}")
+def unblock_user(blocked_id: int, request: Request, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    protect_write(request)
+    db.execute(text("DELETE FROM user_blocks WHERE blocker_id = :me AND blocked_id = :them"),
+               {"me": user.id, "them": blocked_id})
+    db.commit()
+    return {"blocked": False}

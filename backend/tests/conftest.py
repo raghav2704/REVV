@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 # Abort before importing the app unless the safe runner fixes the connection.
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from app import main
 from app.database import Base, engine
 from app.models import User, UserSession, Vehicle, VehicleImage
-from app.routes import account, advisor, auth, buyer_ai, password_reset, deals, messaging, vehicle_catalogue, recommendations, reports, saved_searches, seller_tools
+from app.routes import account, advisor, auth, buyer_ai, notifications, password_reset, deals, messaging, vehicle_catalogue, recommendations, reports, saved_searches, seller_tools
 
 PASSWORD = "Test-only-password-917!"
 TOKENS = {name: f"fictional-test-session-{name}" for name in ("seller", "buyer", "outsider", "admin")}
@@ -32,11 +33,13 @@ def connection():
         temporary._prefixes = ["TEMPORARY"]
     # checkfirst=False is deliberate: never inspect or reuse persistent tables.
     metadata.create_all(connection, checkfirst=False)
-    for name in ("005_messaging.sql", "006_deal_room_watchlists.sql", "007_listing_reports.sql", "008_saved_searches.sql", "009_ai_advisor.sql", "010_seller_analytics.sql", "011_password_reset.sql", "012_account_deletion.sql"):
+    for name in ("005_messaging.sql", "006_deal_room_watchlists.sql", "007_listing_reports.sql", "008_saved_searches.sql", "009_ai_advisor.sql", "010_seller_analytics.sql", "011_password_reset.sql", "012_account_deletion.sql", "013_offer_expiry.sql", "014_notifications.sql", "015_user_blocks.sql"):
         sql = (Path(__file__).parents[1] / "migrations" / name).read_text()
         sql = sql.replace("BEGIN;", "").replace("COMMIT;", "").replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMPORARY TABLE").replace("CREATE TABLE ", "CREATE TEMPORARY TABLE ")
         # Trigger functions land in pg_temp, which is never searched for functions.
         sql = sql.replace("EXECUTE FUNCTION revv_", "EXECUTE FUNCTION pg_temp.revv_")
+        # Functions calling each other must name pg_temp explicitly too.
+        sql = re.sub(r"(?<![\w.])revv_(\w+)\(", r"pg_temp.revv_\1(", sql)
         connection.exec_driver_sql(sql)
     connection.commit()
     yield connection
@@ -83,7 +86,7 @@ def client(db, tmp_path, monkeypatch):
     monkeypatch.setenv("REVV_RATE_LIMIT_PATH", str(tmp_path / "limits.sqlite3"))
     def override():
         yield db
-    for module in (main, account, advisor, auth, buyer_ai, password_reset, deals, messaging, vehicle_catalogue, recommendations, reports, saved_searches, seller_tools):
+    for module in (main, account, advisor, auth, buyer_ai, notifications, password_reset, deals, messaging, vehicle_catalogue, recommendations, reports, saved_searches, seller_tools):
         main.app.dependency_overrides[module.get_db] = override
     with TestClient(main.app, raise_server_exceptions=False) as test_client:
         yield test_client
