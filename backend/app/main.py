@@ -17,6 +17,7 @@ from app.routes.password_reset import router as password_reset_router
 from app.routes.account import router as account_router
 from app.routes.seller_tools import router as seller_tools_router
 from app.routes.notifications import router as notifications_router
+from app.routes.dealers import router as dealers_router
 from app.routes.buyer_ai import router as buyer_ai_router
 from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
 
@@ -41,7 +42,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 # codecs, and a malformed upload must not trigger those optional modules.
 from PIL import JpegImagePlugin as _jpeg_plugin, PngImagePlugin as _png_plugin, WebPImagePlugin as _webp_plugin
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -81,6 +82,7 @@ app.include_router(password_reset_router)
 app.include_router(account_router)
 app.include_router(seller_tools_router)
 app.include_router(notifications_router)
+app.include_router(dealers_router)
 app.include_router(buyer_ai_router)
 
 
@@ -416,6 +418,17 @@ def require_listing_access(
     # Admin can manage every vehicle.
     if user.role == "admin":
         return car
+
+    # Dealer staff whose role covers this listing's branch may manage it.
+    if car.owner_id != user.id:
+        org_id, branch_id = db.execute(
+            text("SELECT org_id, branch_id FROM vehicles WHERE id = :id"), {"id": car.id}
+        ).one()
+        if org_id is not None:
+            from app.dealers.permissions import membership
+            member = membership(db, user.id, org_id)
+            if member is not None and member.can("inventory.manage", branch_id) and member.reaches_branch(branch_id):
+                return car
 
     # Unassigned demo cars are admin-only.
     if car.owner_id != user.id:

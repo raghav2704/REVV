@@ -15,6 +15,7 @@ const COLUMNS = [
     links: [
       { href: "/watchlist", label: "Watchlist" },
       { href: "/saved-searches", label: "Saved searches" },
+      { href: "/dealer", label: "For dealers" },
       { href: "/messages", label: "Messages" },
       { href: "/my-listings", label: "My listings" },
       { href: "/account", label: "Account" },

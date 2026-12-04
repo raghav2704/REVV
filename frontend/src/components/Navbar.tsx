@@ -261,6 +261,7 @@ function AccountMenu({ user, pathname, loggingOut, onLogout }: {
     { href: "/account", label: "Your account" },
     { href: "/my-listings", label: "My listings" },
     { href: "/saved-searches", label: "Saved searches" },
+    { href: "/dealer", label: "Dealerships" },
     ...(user.role === "admin" ? [{ href: "/admin", label: "Admin dashboard" }] : []),
   ];
   const avatar = (

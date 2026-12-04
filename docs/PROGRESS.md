@@ -96,3 +96,23 @@ account (Resend or Postmark), the Claude API key, and a review of the privacy po
 **Next**
 - Sprint 2 (dealer accounts, organisations, branches, staff roles, verification, audit log) — starting
   with the data model and backend permissions.
+
+## Day 3 (continued) — Sprint 2, first cut
+
+**Done**
+- **Dealerships** (migration 016): organisations (NZBN, MVTR number, verification status), branches,
+  staff memberships with six roles, dealer listings (`org_id`/`branch_id`), and an append-only audit log.
+- **Permissions enforced on the backend** in one place (`app/dealers/permissions.py`): branch roles reach
+  only their branch; non-members get "not found"; suspended/rejected dealerships are read-only; only owners
+  grant owner/admin; a dealership always keeps an owner; staff with inventory rights can manage their
+  branch's listings through the normal listing endpoints.
+- **REVV admin verification**: queue on the Admin page (verify / decline / suspend with a note); suspending
+  withdraws the dealership's active listings; changing NZBN/MVTR sends a verified dealer back for review.
+- **Dealer pages**: `/dealer` (your dealerships, set one up) and `/dealer/[id]` (Overview, Branches, Team,
+  Inventory, Activity — tabs shown by role). Links in the account menu and footer.
+- 15 new dealership tests; 399 backend tests pass; lint, types and build clean.
+- The Render private-beta deploy is being done by the dealer session (you sign in to Render there).
+
+**Next (Sprint 2 continued)**
+- "Verified dealer" badge and dealer name on public listings; moving a listing into a dealership from
+  My listings; dealer verification shown to the dealer in notifications.
