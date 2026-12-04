@@ -170,9 +170,18 @@ def _apply_year(result, found, intents, shown_years):
     if new is None and "newer" in intents:
         base = old or (int(median(shown_years)) if shown_years else CURRENT_YEAR - 6)
         new = min(CURRENT_YEAR, base + 1)
-    if new and new != old:
+    explicit = found.get("min_year") is not None
+    mandatory = prefs.get("mandatory") or []
+    if new and (new != old or (explicit and "min_year" not in mandatory)):
         prefs["min_year"] = new
-        result.change("min_year", f"Preferring {new} or newer" + (f" (was {old})" if old else ""))
+        if explicit:
+            # A stated year ("2024 or newer", "made in the last 2 years") is an instruction:
+            # only show cars from that year on, like an exclusion.
+            prefs["mandatory"] = list(dict.fromkeys(mandatory + ["min_year"]))
+            result.change("min_year", f"Only {new} or newer" + (f" (was {old})" if old and old != new else ""))
+        else:
+            verb = "Only" if "min_year" in mandatory else "Preferring"
+            result.change("min_year", f"{verb} {new} or newer" + (f" (was {old})" if old else ""))
     elif "any_year" in intents and old:
         prefs["min_year"] = None
         result.change("min_year", "Any year")

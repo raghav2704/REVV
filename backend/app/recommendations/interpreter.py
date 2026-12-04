@@ -4,6 +4,7 @@ import difflib
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Protocol
 
 MAKES = {
@@ -389,9 +390,30 @@ class RuleBasedPreferenceInterpreter:
                 year.group(0),
             )
         else:
-            newer = re.search(r"\b(19\d{2}|20\d{2})\s*(?:or newer|or later|onwards|\+)", words)
+            newer = re.search(
+                r"\b(19\d{2}|20\d{2})\s*(?:(?:or|and)\s+(?:newer|later|above|after|up|over|more recent)\b|onwards\b|upwards\b|\+)",
+                words,
+            )
             if newer:
                 infer("min_year", int(newer.group(1)), newer.group(0))
+            else:
+                # "made in the last 2 years", "under 3 years old", "no older than 5 years".
+                count = r"(\d{1,2}|" + "|".join(NUMBER_WORDS) + r"|a|one)"
+                recent = re.search(
+                    r"\b(?:in|within|over) (?:the )?(?:last|past) " + count + r" years?\b"
+                    r"|\b(?:less than|under|younger than) " + count + r" years? old\b"
+                    # "no older than 2 years" reaches here as "from 2 years" (see BOUND_REWRITES).
+                    r"|\bfrom " + count + r" years?(?: old)?\b",
+                    words,
+                )
+                if recent:
+                    raw = next(group for group in recent.groups() if group)
+                    years = int(raw) if raw.isdigit() else 1 if raw in ("a", "one") else NUMBER_WORDS[raw]
+                    if 0 < years <= 40:
+                        this_year = date.today().year
+                        # "last 2 years" in 2026 means 2025-2026; "no older than 2 years" also allows 2024.
+                        oldest = this_year - years if recent.group(0).startswith("from") else this_year - years + 1
+                        infer("min_year", oldest, recent.group(0))
 
         seat_number = r"(\d{1,2}|" + "|".join(NUMBER_WORDS) + r")"
         seats = re.search(r"\b" + seat_number + r"\s*(?:seats|seater|seat|seaters)\b", words)
