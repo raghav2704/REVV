@@ -553,7 +553,7 @@ Rules:
 
 def _claude_schema():
     from typing import Literal, Optional
-    from pydantic import BaseModel, Field
+    from pydantic import BaseModel
     from app.vehicle_spec_schemas import BodyType, Drivetrain, FuelType, Transmission
 
     class Evidence(BaseModel):
@@ -564,27 +564,29 @@ def _claude_schema():
         written: str
         meant: str
 
+    # Every field is required (nullable where optional). Optional properties with
+    # defaults made the API reject the schema as "too complex" (or time out).
     class ClaudeFilters(BaseModel):
-        max_budget: Optional[int] = None
-        min_budget: Optional[int] = None
-        makes: list[str] = Field(default_factory=list)
-        models: list[str] = Field(default_factory=list)
-        body_type: Optional[BodyType] = None
-        fuel_type: Optional[FuelType] = None
-        transmission: Optional[Transmission] = None
-        drivetrain: Optional[Drivetrain] = None
-        location: Optional[str] = None
-        min_year: Optional[int] = None
-        max_mileage: Optional[int] = None
-        min_seats: Optional[int] = None
-        seats_required: bool = False
-        priorities: list[Literal["sporty", "reliability", "efficiency", "family", "luxury", "running_costs"]] = Field(default_factory=list)
-        exclude_makes: list[str] = Field(default_factory=list)
-        exclude_fuels: list[FuelType] = Field(default_factory=list)
-        unsupported: list[str] = Field(default_factory=list)
-        ambiguities: list[str] = Field(default_factory=list)
-        corrections: list[Correction] = Field(default_factory=list)
-        evidence: list[Evidence] = Field(default_factory=list)
+        max_budget: Optional[int]
+        min_budget: Optional[int]
+        makes: list[str]
+        models: list[str]
+        body_type: Optional[BodyType]
+        fuel_type: Optional[FuelType]
+        transmission: Optional[Transmission]
+        drivetrain: Optional[Drivetrain]
+        location: Optional[str]
+        min_year: Optional[int]
+        max_mileage: Optional[int]
+        min_seats: Optional[int]
+        seats_required: bool
+        priorities: list[Literal["sporty", "reliability", "efficiency", "family", "luxury", "running_costs"]]
+        exclude_makes: list[str]
+        exclude_fuels: list[FuelType]
+        unsupported: list[str]
+        ambiguities: list[str]
+        corrections: list[Correction]
+        evidence: list[Evidence]
 
     return ClaudeFilters
 
@@ -604,7 +606,7 @@ class ClaudePreferenceInterpreter:
         # spend cap counts finder traffic (see app/ai/metered.py).
         self.usage_hook = usage_hook
         self.model = model or os.getenv("REVV_AI_MODEL", "claude-opus-5-5")
-        self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "10"))
+        self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "20"))
         self.rules = RuleBasedPreferenceInterpreter()
 
     def _fallback(self, text, reason):

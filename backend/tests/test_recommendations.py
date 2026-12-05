@@ -800,10 +800,26 @@ def test_claude_provider_falls_back_without_sdk(monkeypatch):
     assert "not installed" in result.notes[0]
 
 
+def claude_filters(**values):
+    """Build Claude's parsed output; every schema field is required, so fill the blanks."""
+    Schema = _claude_schema()
+    blanks = {name: ([] if "list" in str(field.annotation) else (False if field.annotation is bool else None))
+              for name, field in Schema.model_fields.items()}
+    return Schema(**{**blanks, **values})
+
+
+def test_claude_schema_has_no_optional_properties():
+    # Optional properties made the API reject the schema as "too complex".
+    schema = _claude_schema().model_json_schema()
+    assert set(schema["required"]) == set(schema["properties"])
+    for nested in schema.get("$defs", {}).values():
+        if "properties" in nested:
+            assert set(nested["required"]) == set(nested["properties"])
+
+
 def test_claude_output_is_validated_and_bounded(monkeypatch):
     fake_anthropic(monkeypatch)
-    Schema = _claude_schema()
-    parsed = Schema(
+    parsed = claude_filters(
         max_budget=30000, min_budget=90000, makes=["toyota", "Ferrari Fake Co"], models=["RAV4"],
         body_type="SUV", min_year=1800, min_seats=7, seats_required=True, priorities=["family"],
         exclude_makes=["BMW", "Toyota"], exclude_fuels=["Diesel"], unsupported=["colour"],
@@ -858,8 +874,8 @@ def test_claude_refusal_falls_back(monkeypatch):
 
 def test_claude_provider_end_to_end_without_network(client, monkeypatch):
     fake_anthropic(monkeypatch)
-    parsed = _claude_schema()(max_budget=30000, body_type="Sedan",
-                              evidence=[{"phrase": "sedan", "field": "body_type"}])
+    parsed = claude_filters(max_budget=30000, body_type="Sedan",
+                            evidence=[{"phrase": "sedan", "field": "body_type"}])
     from app.recommendations import interpreter
     monkeypatch.setattr(interpreter, "get_interpreter",
                         lambda: ClaudePreferenceInterpreter(client=FakeClient(parsed)))
