@@ -222,8 +222,9 @@ class ClaudePreferenceInterpreter:
         except anthropic.APIConnectionError:
             log.error("Could not reach the Anthropic API")
             return self._fallback(text, "service unreachable")
-        except (anthropic.AnthropicError, ValueError) as error:
-            # Missing credentials, or output that fails schema validation.
+        except (anthropic.AnthropicError, ValueError, TypeError) as error:
+            # No credentials configured (the SDK raises TypeError at request time),
+            # or output that fails schema validation.
             log.error("Anthropic client error: %s", type(error).__name__)
             return self._fallback(text, "service not configured")
 

@@ -106,6 +106,7 @@ REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
         anthropic.APIConnectionError(request=REQUEST),
         anthropic.AuthenticationError("bad key", response=httpx2.Response(401, request=REQUEST), body=None),
         anthropic.InternalServerError("down", response=httpx2.Response(500, request=REQUEST), body=None),
+        TypeError("Could not resolve authentication method."),
         answer(None, stop_reason="refusal"),
         answer(None, stop_reason="max_tokens"),
     ],
