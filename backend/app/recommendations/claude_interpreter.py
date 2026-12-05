@@ -11,7 +11,7 @@ because of the AI provider.
 
 Configuration (environment):
     ANTHROPIC_API_KEY   required for this provider
-    REVV_AI_MODEL       default "claude-opus-5-5"
+    REVV_AI_MODEL       default "claude-haiku-5-5"
     REVV_AI_EFFORT      default "low" (low | medium | high)
     REVV_AI_TIMEOUT     seconds, default 20
 """
@@ -35,7 +35,7 @@ from app.vehicle_spec_schemas import BodyType, Drivetrain, FuelType, Transmissio
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_LIST = 12
 
 SYSTEM_PROMPT = f"""You convert a New Zealand car buyer's description into search preferences for the REVV marketplace.

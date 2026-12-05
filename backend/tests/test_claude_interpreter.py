@@ -87,7 +87,8 @@ def test_successful_call_uses_structured_output(monkeypatch):
     assert result.inferred == {"max_budget": 25000, "exclude_fuels": ["Diesel"]}
     request = messages.calls[0]
     assert request["output_format"] is ClaudePreferences
-    assert request["model"] == "claude-opus-5-5"
+    assert request["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in request  # Haiku has no server-side fallback
     assert "<description>\nanything but diesel, 25k max\n</description>" in request["messages"][0]["content"]
 
 
