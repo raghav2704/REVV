@@ -9,6 +9,7 @@ from app.routes.vehicle_catalogue import router as vehicle_catalogue_router
 from app.routes.messaging import router as messaging_router
 from app.routes.deals import router as deals_router
 from app.routes.recommendations import router as recommendations_router
+from app.routes.dealer import router as dealer_router
 from app.vehicle_spec_schemas import VehicleCreate, VehicleUpdate
 
 from fastapi import (
@@ -65,6 +66,7 @@ app.include_router(vehicle_catalogue_router)
 app.include_router(messaging_router)
 app.include_router(deals_router)
 app.include_router(recommendations_router)
+app.include_router(dealer_router)
 
 
 

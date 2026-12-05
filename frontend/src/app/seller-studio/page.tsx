@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import SellerVehicleCover from "@/components/SellerVehicleCover";
+import DealerAIInsights from "@/components/DealerAIInsights";
 
 const API = "";
 
@@ -429,6 +430,10 @@ export default function SellerStudioPage() {
                 ))}
               </div>
             </section>
+
+            {/* PREMIUM AI ANALYSIS (BETA) */}
+
+            <DealerAIInsights listings={overview.listings} />
 
             {/* SELLER ACTIVITY */}
 

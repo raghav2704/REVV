@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app import main
 from app.database import Base, engine
 from app.models import User, UserSession, Vehicle, VehicleImage
-from app.routes import auth, deals, messaging, vehicle_catalogue, recommendations
+from app.routes import auth, deals, messaging, vehicle_catalogue, recommendations, dealer
 
 PASSWORD = "Test-only-password-917!"
 TOKENS = {name: f"fictional-test-session-{name}" for name in ("seller", "buyer", "outsider", "admin")}
@@ -32,7 +32,7 @@ def connection():
         temporary._prefixes = ["TEMPORARY"]
     # checkfirst=False is deliberate: never inspect or reuse persistent tables.
     metadata.create_all(connection, checkfirst=False)
-    for name in ("005_messaging.sql", "006_deal_room_watchlists.sql"):
+    for name in ("005_messaging.sql", "006_deal_room_watchlists.sql", "007_premium_ai_beta.sql"):
         sql = (Path(__file__).parents[1] / "migrations" / name).read_text()
         sql = sql.replace("BEGIN;", "").replace("COMMIT;", "").replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMPORARY TABLE").replace("CREATE TABLE ", "CREATE TEMPORARY TABLE ")
         connection.exec_driver_sql(sql)
@@ -65,7 +65,7 @@ def db(password_hash, connection):
     session.execute(text("INSERT INTO vehicle_offers(id,vehicle_id,buyer_id,seller_id,current_amount_nzd) VALUES (1,1,2,1,20000)"))
     session.execute(text("INSERT INTO vehicle_offer_events(offer_id,actor_id,action,amount_nzd) VALUES (1,2,'offer',20000)"))
     session.execute(text("INSERT INTO vehicle_watchlists(user_id,vehicle_id) VALUES (2,1)"))
-    for table in ("users", "vehicles", "vehicle_images", "conversations", "vehicle_offers"):
+    for table in ("users", "vehicles", "vehicle_images", "conversations", "vehicle_offers", "dealer_ai_analyses"):
         session.execute(text("SELECT setval(pg_get_serial_sequence(:table, 'id'), 100)"), {"table": table})
     session.commit()
     yield session
@@ -81,7 +81,7 @@ def client(db, tmp_path, monkeypatch):
     monkeypatch.setenv("REVV_RATE_LIMIT_PATH", str(tmp_path / "limits.sqlite3"))
     def override():
         yield db
-    for module in (main, auth, deals, messaging, vehicle_catalogue, recommendations):
+    for module in (main, auth, deals, messaging, vehicle_catalogue, recommendations, dealer):
         main.app.dependency_overrides[module.get_db] = override
     with TestClient(main.app, raise_server_exceptions=False) as test_client:
         yield test_client
