@@ -486,7 +486,8 @@ def test_budget_range_required_seats_and_strict_mileage(client):
         .inferred
     )
     assert result["min_budget"] == 20000 and result["max_budget"] == 35000
-    assert result["mandatory"] == ["min_seats"] and result["min_seats"] == 7
+    # Both a required seat count and a stated year are strict.
+    assert set(result["mandatory"]) == {"min_seats", "min_year"} and result["min_seats"] == 7
     assert result["max_mileage"] == 49999 and result["min_year"] == 2021
     response = client.post(
         URL, headers=headers(), json={"text": "I have $35k and need 7 seats"}

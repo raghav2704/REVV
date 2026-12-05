@@ -415,6 +415,11 @@ class RuleBasedPreferenceInterpreter:
                         oldest = this_year - years if recent.group(0).startswith("from") else this_year - years + 1
                         infer("min_year", oldest, recent.group(0))
 
+        if "min_year" in result.inferred:
+            # A stated year ("2024 or newer", "from 2022", "made in the last 2 years") is an
+            # instruction, so older cars are excluded rather than just ranked lower.
+            result.inferred["mandatory"] = list(dict.fromkeys(result.inferred.get("mandatory", []) + ["min_year"]))
+
         seat_number = r"(\d{1,2}|" + "|".join(NUMBER_WORDS) + r")"
         seats = re.search(r"\b" + seat_number + r"\s*(?:seats|seater|seat|seaters)\b", words)
         if seats:
@@ -425,7 +430,7 @@ class RuleBasedPreferenceInterpreter:
                 + seat_number + r"\s*(?:seats|seater|seat|seaters)\b",
                 words,
             ):
-                result.inferred["mandatory"] = ["min_seats"]
+                result.inferred["mandatory"] = list(dict.fromkeys(result.inferred.get("mandatory", []) + ["min_seats"]))
                 result.notes.append(
                     "The required seating count is a hard constraint. Unrecorded seating cannot satisfy it."
                 )

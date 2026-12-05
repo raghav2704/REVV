@@ -441,7 +441,7 @@ def recommend_cars(
                     {
                         "field": field,
                         "label": (
-                            "Review the seating requirement in your description"
+                            f"Review the {'year' if field == 'min_year' else 'seating'} requirement in your description"
                             if field in inferred.get("mandatory", [])
                             else f"Treat {field.replace('_',' ')} as a preference"
                         ),
