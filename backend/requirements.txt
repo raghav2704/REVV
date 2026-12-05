@@ -11,6 +11,8 @@ argon2-cffi==25.1.0
 Pillow==13.0.0
 python-multipart==0.0.34
 email-validator==2.4.0
+# Smart Car Finder AI interpretation (only used when REVV_AI_PROVIDER=claude).
+anthropic==2.17.0
 # Explicit transitive security floors for advisories found in the local environment.
 dnspython==2.9.2
 opentelemetry-api==1.45.2

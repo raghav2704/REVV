@@ -1,4 +1,4 @@
-"""Public, bounded, rules-only recommendations; no buyer profile is stored."""
+"""Public, bounded recommendations; no buyer profile is stored."""
 
 import re
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -59,6 +59,16 @@ def interpret_request(payload):
         interpretation.notes.append(
             "Explicit manufacturer exclusions override text-derived manufacturer preferences."
         )
+    # Text-derived exclusions never override something the buyer picked in the form.
+    if payload.makes and "exclude_makes" in inferred:
+        chosen = {value.casefold() for value in payload.makes}
+        inferred["exclude_makes"] = [
+            make for make in inferred["exclude_makes"] if make.casefold() not in chosen
+        ]
+    if payload.fuel_type and payload.fuel_type in inferred.get("exclude_fuels", []):
+        inferred["exclude_fuels"] = [
+            fuel for fuel in inferred["exclude_fuels"] if fuel != payload.fuel_type
+        ]
     if inferred.get("fuel_type") in payload.exclude_fuels:
         inferred.pop("fuel_type")
         interpretation.notes.append(
@@ -84,9 +94,9 @@ def interpret_request(payload):
     notes = interpretation.notes.copy()
     if interpretation.inferred:
         notes.append(
-            "Filled-in form selections override interpreted text. Clear the description to remove text-derived preferences. Text-derived filters are soft unless a supported seating requirement is explicitly mandatory. Budget is always a hard limit for best matches."
+            "Filled-in form selections override interpreted text. Clear the description to remove text-derived preferences. Text-derived filters are soft, except exclusions and a stated seating requirement, which are hard limits. Budget is always a hard limit for best matches."
         )
-    return preferences, interpretation.inferred, notes
+    return preferences, interpretation.inferred, notes, interpretation.provider
 
 
 @router.post("/cars")
@@ -95,7 +105,7 @@ def recommend_cars(
 ):
     auth_rate_limit(request, "car_finder_ip", 30, 60)
     try:
-        preferences, inferred, notes = interpret_request(payload)
+        preferences, inferred, notes, provider = interpret_request(payload)
     except ValidationError:
         raise HTTPException(
             422,
@@ -104,7 +114,7 @@ def recommend_cars(
     except ValueError:
         raise HTTPException(
             503,
-            "Only the free rules provider is available. No external AI service was called.",
+            "The car finder's AI provider is misconfigured. Set REVV_AI_PROVIDER to 'rules' or 'claude'.",
         ) from None
     assert preferences.max_budget is not None
     ceiling = (
@@ -254,7 +264,7 @@ def recommend_cars(
             "Ranking is limited to the 2,000 eligible listings closest to the budget. Narrow your mandatory filters for more specific results."
         )
     return {
-        "provider": "rules",
+        "provider": provider,
         "scoring_version": "2.0",
         "preferences": preferences.model_dump(exclude={"text"}),
         "interpreted": inferred,

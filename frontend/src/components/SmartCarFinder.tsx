@@ -976,6 +976,8 @@ export default function SmartCarFinder() {
                                   min_year: "Minimum year",
                                   max_mileage: "Maximum kilometres",
                                   priorities: "Priorities",
+                                  exclude_makes: "Excluded manufacturers",
+                                  exclude_fuels: "Excluded fuel types",
                                 } as Record<string, string>
                               )[key] || key.replaceAll("_", " ")}
                               :{" "}

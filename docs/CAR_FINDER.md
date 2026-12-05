@@ -16,9 +16,15 @@ Base weights: budget 3; manufacturer, model, body, fuel and seating 2; kilometre
 
 Budget is fully matched within the ceiling; optional over-budget fit decreases linearly to zero at 10% excess. Year preference loses 10 percentage points per year below the selected minimum. Mileage preference decreases linearly with excess relative to max(preferred kilometres, 10,000). Categorical preferences match exactly, models normalize hyphens/spaces and the demo suffix, and location uses case-insensitive substring matching. Default ties resolve by evidence coverage, price, year, kilometres and ID. Alternative sorts use price/year/kilometres first, with deterministic matching ties.
 
+## AI interpretation (optional, paid)
+
+Set `REVV_AI_PROVIDER=claude` and `ANTHROPIC_API_KEY` to have Claude (`backend/app/recommendations/claude_interpreter.py`) read the buyer's description instead of the keyword rules. Claude fills in a fixed schema (structured outputs) with the same fields the rules produce, plus `exclude_makes` / `exclude_fuels`, so "anything but diesel" or "no BMWs" become hard exclusions instead of being ignored. Group terms ("Japanese", "European"), relative years ("under 5 years old") and unlisted models are understood. Every value is range-checked and normalised again on the server before ranking. The description is sent as data; instructions inside it are ignored. Form selections still override anything inferred, and an AI exclusion never removes a manufacturer or fuel the buyer picked in the form.
+
+If the API fails (no key, network, rate limit, refusal, timeout after `REVV_AI_TIMEOUT` seconds) the rules interpreter runs instead and the response notes say so; the response `provider` field reports which interpreter actually ran. Defaults: model `claude-opus-5-5`, effort `low`; override with `REVV_AI_MODEL` / `REVV_AI_EFFORT`. Each search with a description costs one short API call; empty descriptions never call the API. Tests fake the client and never touch the network.
+
 ## Free architecture and limitations
 
-`REVV_AI_PROVIDER=rules` selects a deterministic interpreter through a provider interface. No AI SDK, paid API, external model or buyer-profile storage is used. Unsupported providers fail closed with 503. Tests block outbound socket/URL connections for recommendation execution.
+`REVV_AI_PROVIDER=rules` (the default) selects a deterministic interpreter through a provider interface. In this mode no paid API or external model is called, and no buyer profile is stored. Unsupported providers fail closed with 503. Tests block outbound socket/URL connections for recommendation execution.
 
 Text parsing supports a maintained subset of makes/models, NZ locations, vehicle attributes, currency/budget ranges, kilometres, minimum years and seating phrases. Required seating can become a hard limit. Most text preferences remain soft; users can explicitly mark structured filters mandatory. Filled-in form values take precedence. Structured exclusions override inferred preferences. Negated/ambiguous language is surfaced for review rather than guessed. Review interpreted preferences or use explicit controls for exact requirements. The European brand group is curated and non-exhaustive; it is not a manufacturing-origin claim.
 

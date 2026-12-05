@@ -1,4 +1,9 @@
-"""A deliberately small, maintained phrase taxonomy, not LLM understanding."""
+"""Buyer-description interpreters.
+
+``rules``  - a small, maintained phrase taxonomy (free, offline, limited).
+``claude`` - Claude reads the description and returns the same structured
+             preferences, including exclusions; falls back to ``rules`` on error.
+"""
 
 import os
 import re
@@ -93,6 +98,7 @@ def contains(text, phrase):
 class Interpretation:
     inferred: dict = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    provider: str = "rules"
 
 
 class PreferenceInterpreter(Protocol):
@@ -259,10 +265,15 @@ class RuleBasedPreferenceInterpreter:
         return result
 
 
+UNSUPPORTED_PROVIDER = "Unsupported REVV_AI_PROVIDER. Use 'rules' or 'claude'."
+
+
 def get_interpreter() -> PreferenceInterpreter:
     provider = os.getenv("REVV_AI_PROVIDER", "rules").strip().lower()
-    if provider != "rules":
-        raise ValueError(
-            "Only the free rules provider is available. No external AI service was called."
-        )
-    return RuleBasedPreferenceInterpreter()
+    if provider == "rules":
+        return RuleBasedPreferenceInterpreter()
+    if provider == "claude":
+        from app.recommendations.claude_interpreter import ClaudePreferenceInterpreter
+
+        return ClaudePreferenceInterpreter(fallback=RuleBasedPreferenceInterpreter())
+    raise ValueError(UNSUPPORTED_PROVIDER)
