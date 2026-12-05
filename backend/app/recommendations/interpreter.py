@@ -638,6 +638,11 @@ class ClaudePreferenceInterpreter:
             return self._fallback(text, "the AI service could not be reached")
         except anthropic.APIStatusError as error:
             return self._fallback(text, f"AI service error {error.status_code}")
+        except TypeError as error:
+            # The SDK raises TypeError at request time when no API key/credentials exist.
+            if "authentication" in str(error).lower():
+                return self._fallback(text, "no API key is configured")
+            return self._fallback(text, "the AI response could not be validated")
         except Exception:  # malformed output or validation failure
             return self._fallback(text, "the AI response could not be validated")
         if self.usage_hook is not None:

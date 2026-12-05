@@ -839,6 +839,16 @@ def test_claude_failures_fall_back_to_rules(monkeypatch, failure, reason):
     assert result.inferred["fuel_type"] == "Hybrid"
 
 
+def test_missing_api_key_reported_as_missing_key(monkeypatch):
+    # anthropic 2.x raises TypeError at request time when no credentials exist.
+    fake_anthropic(monkeypatch)
+    client = FakeClient(error=TypeError('"Could not resolve authentication method. Expected one of api_key, auth_token, or credentials to be set."'))
+    result = ClaudePreferenceInterpreter(client=client).interpret("hybrid hatchback under $25k")
+    assert result.provider == "rules" and "no API key is configured" in result.notes[0]
+    bad_output = FakeClient(error=TypeError("unexpected keyword"))
+    assert "could not be validated" in ClaudePreferenceInterpreter(client=bad_output).interpret("SUV under $40k").notes[0]
+
+
 def test_claude_refusal_falls_back(monkeypatch):
     fake_anthropic(monkeypatch)
     client = FakeClient(parsed=None, stop_reason="refusal")
