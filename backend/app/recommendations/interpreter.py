@@ -1,6 +1,8 @@
 """A deliberately small, maintained phrase taxonomy, not LLM understanding."""
 
 import difflib
+import time
+from collections import OrderedDict
 import os
 import re
 from dataclasses import dataclass, field
@@ -591,6 +593,31 @@ def _claude_schema():
     return ClaudeFilters
 
 
+# Recent Claude readings, so one search that reads the same description twice
+# (preview, then results) is billed once. In memory only, short-lived, small.
+_READ_CACHE: "OrderedDict[tuple[str, str], tuple[float, object]]" = OrderedDict()
+_READ_CACHE_SIZE = 256
+_READ_CACHE_SECONDS = 600
+
+
+def _cached_reading(key):
+    entry = _READ_CACHE.get(key)
+    if entry is None:
+        return None
+    stored_at, parsed = entry
+    if time.monotonic() - stored_at > _READ_CACHE_SECONDS:
+        _READ_CACHE.pop(key, None)
+        return None
+    return parsed
+
+
+def _remember_reading(key, parsed):
+    _READ_CACHE[key] = (time.monotonic(), parsed)
+    _READ_CACHE.move_to_end(key)
+    while len(_READ_CACHE) > _READ_CACHE_SIZE:
+        _READ_CACHE.popitem(last=False)
+
+
 class ClaudePreferenceInterpreter:
     """Optional Claude-backed interpreter. Off unless REVV_AI_PROVIDER=claude.
 
@@ -605,7 +632,7 @@ class ClaudePreferenceInterpreter:
         # Called with response.usage after every model call, so the shared daily
         # spend cap counts finder traffic (see app/ai/metered.py).
         self.usage_hook = usage_hook
-        self.model = model or os.getenv("REVV_AI_MODEL", "claude-opus-5-5")
+        self.model = model or os.getenv("REVV_AI_MODEL", "claude-haiku-5-5").strip() or "claude-haiku-5-5"
         self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "20"))
         self.rules = RuleBasedPreferenceInterpreter()
 
@@ -622,6 +649,11 @@ class ClaudePreferenceInterpreter:
             import anthropic
         except ImportError:
             return self._fallback(text, "the anthropic package is not installed")
+        cache_key = (self.model, " ".join(text.split()).casefold())
+        if self.client is None:  # injected test clients are never cached
+            cached = _cached_reading(cache_key)
+            if cached is not None:
+                return self._convert(text, cached)
         try:
             client = self.client or anthropic.Anthropic(timeout=self.timeout, max_retries=1)
             response = client.messages.parse(
@@ -654,6 +686,8 @@ class ClaudePreferenceInterpreter:
                 pass
         if response.stop_reason == "refusal" or response.parsed_output is None:
             return self._fallback(text, "the AI declined this description")
+        if self.client is None:
+            _remember_reading(cache_key, response.parsed_output)
         return self._convert(text, response.parsed_output)
 
     def _convert(self, text, parsed):

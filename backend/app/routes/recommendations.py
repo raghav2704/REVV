@@ -12,7 +12,7 @@ from app.security import auth_rate_limit
 from app.recommendations.schemas import FinderRequest
 from app.ai.config import settings as ai_settings
 from app.ai.metered import metered_interpreter
-from app.recommendations.interpreter import get_interpreter
+from app.recommendations.interpreter import RuleBasedPreferenceInterpreter, get_interpreter
 from app.recommendations.followup import apply_follow_up
 from app.recommendations.insights import summarise
 from app.recommendations.reference import (
@@ -65,15 +65,26 @@ def bounded_rows(db, query):
         ) from None
 
 
-def _interpreter(db):
+# Claude readings per visitor address per day. Above this the free rules reader is
+# used (with a note), so one visitor cannot drain the shared daily AI budget.
+AI_READS_PER_IP_PER_DAY = 150
+AI_LIMIT_NOTE = "You've used a lot of AI searches today, so the free rule-based reader was used."
+
+
+def _interpreter(db, request=None):
     """Spend-capped and usage-recorded when a database session is available."""
     if db is None or not ai_settings().claude_enabled:
         return get_interpreter(), None
+    if request is not None:
+        try:
+            auth_rate_limit(request, "finder_ai_ip_day", AI_READS_PER_IP_PER_DAY, 86400)
+        except HTTPException:
+            return RuleBasedPreferenceInterpreter(), AI_LIMIT_NOTE
     return metered_interpreter(db)
 
 
-def interpret_request(payload, db=None):
-    interpreter, cap_note = _interpreter(db) if payload.text.strip() else (get_interpreter(), None)
+def interpret_request(payload, db=None, request=None):
+    interpreter, cap_note = _interpreter(db, request) if payload.text.strip() else (get_interpreter(), None)
     interpretation = interpreter.interpret(payload.text)
     if cap_note:
         interpretation.notes.insert(0, cap_note)
@@ -150,7 +161,7 @@ def interpret_text(payload: InterpretRequest, request: Request, db: Session = De
     used for the shared AI spend cap when Claude is enabled)."""
     auth_rate_limit(request, "car_finder_interpret_ip", 60, 60)
     try:
-        interpreter, cap_note = _interpreter(db)
+        interpreter, cap_note = _interpreter(db, request) if payload.text.strip() else (get_interpreter(), None)
         interpretation = interpreter.interpret(payload.text)
         if cap_note:
             interpretation.notes.insert(0, cap_note)
@@ -198,7 +209,7 @@ def follow_up(payload: FollowUpRequest, request: Request, db: Session = Depends(
         # an "in Auckland" in the description). The client clears the description.
         current = payload.current
         if current.text:
-            current, _, _ = interpret_request(current, db)
+            current, _, _ = interpret_request(current, db, request)
         outcome = apply_follow_up(
             current, payload.text, payload.shown_years, payload.shown_mileages
         )
@@ -405,7 +416,7 @@ def recommend_cars(
 ):
     auth_rate_limit(request, "car_finder_ip", 30, 60)
     try:
-        preferences, interpretation, notes = interpret_request(payload, db)
+        preferences, interpretation, notes = interpret_request(payload, db, request)
         inferred = interpretation.inferred
     except ValidationError:
         raise HTTPException(
