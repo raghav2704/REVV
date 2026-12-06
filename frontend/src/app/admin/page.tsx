@@ -5,6 +5,7 @@ import Link from "next/link";
 import RevvLoader from "@/components/RevvLoader";
 import EmptyState from "@/components/EmptyState";
 import AdminReports from "@/components/AdminReports";
+import AdminDealers from "@/components/AdminDealers";
 import { useCallback, useEffect, useState } from "react";
 
 const API = "";
@@ -266,6 +267,7 @@ export default function AdminPage() {
           </div>
         </div>
 
+        <AdminDealers />
         <AdminReports />
 
         <div className="mt-12 flex items-center justify-between gap-4">

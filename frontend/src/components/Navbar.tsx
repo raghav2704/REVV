@@ -162,6 +162,14 @@ export default function Navbar() {
             Smart Car Finder
           </Link>
 
+          <Link
+            href="/valuation"
+            aria-current={pathname === "/valuation" ? "page" : undefined}
+            className="revv-nav-link"
+          >
+            Value My Car
+          </Link>
+
           {loading ? (
             <span role="status" className="flex min-h-11 items-center md:min-h-0">
               <span aria-hidden="true" className="revv-skeleton block h-4 w-28 rounded-full" />
@@ -261,6 +269,7 @@ function AccountMenu({ user, pathname, loggingOut, onLogout }: {
     { href: "/account", label: "Your account" },
     { href: "/my-listings", label: "My listings" },
     { href: "/saved-searches", label: "Saved searches" },
+    { href: "/dealer", label: "Dealer mode" },
     ...(user.role === "admin" ? [{ href: "/admin", label: "Admin dashboard" }] : []),
   ];
   const avatar = (

@@ -30,7 +30,7 @@ PUBLIC = re.compile(r"^/api/v1/vehicle-(makes|models)/")
 IDS = {
     "car_id": "2", "vehicle_id": "2",  # the seller's DRAFT listing
     "image_id": "1", "conversation_id": "1", "offer_id": "1",
-    "search_id": "1", "report_id": "1", "blocked_id": "1",
+    "search_id": "1", "report_id": "1", "blocked_id": "1", "user_id": "1", "appraisal_id": "1",
     "filename": "a" * 32 + ".jpg",
 }
 # Realistic bodies so the ownership check, not input validation, decides.
@@ -43,6 +43,7 @@ BODIES = {
     "/api/v1/deals/offers/{offer_id}/respond": {"action": "accept"},
     "/api/v1/messages/conversations/{conversation_id}/messages": {"message": "intrusion"},
     "/api/v1/admin/reports/{report_id}": {"status": "dismissed"},
+    "/api/v1/admin/dealers/{user_id}": {"status": "approved"},
     "/api/v1/seller/conversations/{conversation_id}/reply-draft": {},
 }
 ADVISOR_ID = "00000000-0000-4000-8000-000000000001"

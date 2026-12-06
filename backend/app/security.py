@@ -144,7 +144,8 @@ class SecurityMiddleware:
                 verify_write_origin(Request(scope))
             except HTTPException as error:
                 return await JSONResponse({"detail": error.detail}, status_code=error.status_code)(scope, receive, secure_send)
-        limit = 52 * 1024 * 1024 if scope["path"].endswith("/images") and scope["method"] == "POST" else 64 * 1024
+        photo_upload = scope["method"] == "POST" and (scope["path"].endswith("/images") or scope["path"] == "/api/v1/valuations")
+        limit = 52 * 1024 * 1024 if photo_upload else 64 * 1024
         length = headers.get("content-length")
         if length is not None:
             try:

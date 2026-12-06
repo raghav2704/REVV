@@ -18,6 +18,8 @@ from app.routes.account import router as account_router
 from app.routes.seller_tools import router as seller_tools_router
 from app.routes.notifications import router as notifications_router
 from app.routes.buyer_ai import router as buyer_ai_router
+from app.routes.dealers import public_dealer, router as dealers_router
+from app.routes.valuation import router as valuation_router
 from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
 
 from fastapi import (
@@ -82,6 +84,8 @@ app.include_router(account_router)
 app.include_router(seller_tools_router)
 app.include_router(notifications_router)
 app.include_router(buyer_ai_router)
+app.include_router(dealers_router)
+app.include_router(valuation_router)
 
 
 
@@ -572,7 +576,7 @@ def get_car(
             detail="Vehicle not found",
         )
 
-    return vehicle_to_dict(car)
+    return {**vehicle_to_dict(car), "dealer": public_dealer(db, car.owner_id)}
 
 
 
