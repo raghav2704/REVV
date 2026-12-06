@@ -15,11 +15,23 @@ import { BETA_CODE, BETA_COOKIE, PROXY_SECRET, betaToken, sameToken } from "@/li
 
 const OPEN_PATHS = new Set(["/beta", "/beta/unlock", "/robots.txt", "/favicon.ico"]);
 
+// Headers set (and overwritten) by the edge in front of the host, so a visitor
+// cannot forge them. Render sits behind Cloudflare, which sets both. Override with
+// REVV_CLIENT_IP_HEADERS (comma-separated) on a host without Cloudflare.
+const CLIENT_IP_HEADERS = (process.env.REVV_CLIENT_IP_HEADERS ?? "true-client-ip,cf-connecting-ip")
+  .split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
+
 function visitorAddress(request: NextRequest): string | null {
-  const direct = request.headers.get("cf-connecting-ip") || request.headers.get("true-client-ip");
-  if (direct) return direct.trim();
+  for (const name of CLIENT_IP_HEADERS) {
+    const value = request.headers.get(name)?.trim();
+    if (value) return value;
+  }
+  // Never the FIRST x-forwarded-for entry: a visitor can send their own header and
+  // proxies append to it, so the first entry is attacker-chosen. The LAST entry
+  // was added by the proxy closest to us and cannot be forged by the visitor.
   const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded ? forwarded.split(",")[0].trim() : null;
+  const entries = forwarded ? forwarded.split(",").map((entry) => entry.trim()).filter(Boolean) : [];
+  return entries.length ? entries[entries.length - 1] : null;
 }
 
 export async function proxy(request: NextRequest) {
