@@ -16,7 +16,9 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-load_dotenv()
+# Tests set REVV_IGNORE_DOTENV=1 so a developer's private .env can never change them.
+if os.getenv("REVV_IGNORE_DOTENV") != "1":
+    load_dotenv()
 logger = logging.getLogger("revv.security")
 ENVIRONMENT = os.getenv("REVV_ENV", "development")
 if ENVIRONMENT not in {"development", "test", "production"}:

@@ -12,8 +12,11 @@ import tempfile
 
 def main():
     with tempfile.TemporaryDirectory(prefix="revv-security-", dir="/tmp") as directory:
-        env = dict(os.environ)
+        # Never inherit a developer's REVV/AI settings (shell or .env): tests are hermetic.
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("REVV_", "ANTHROPIC_")) and key != "DATABASE_URL"}
         env.update({
+            "REVV_IGNORE_DOTENV": "1",
             "DATABASE_URL": "postgresql+psycopg://localhost/revv_db?options=-csearch_path%3Dpg_temp",
             "REVV_SECURITY_TEMP_TABLES": "1",
             "REVV_RATE_LIMIT_PATH": str(Path(directory) / "limits.sqlite3"),
