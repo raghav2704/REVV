@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import SellerVehicleCover from "@/components/SellerVehicleCover";
+import DealerAIInsights from "@/components/DealerAIInsights";
 
 const SIGNED_OUT = "Please sign in to use Seller Studio.";
 
@@ -448,6 +449,10 @@ export default function SellerStudioPage() {
                 ))}
               </div>
             </section>
+
+            {/* PREMIUM AI ANALYSIS (BETA) */}
+
+            <DealerAIInsights listings={overview.listings} />
 
             {/* SELLER ACTIVITY */}
 

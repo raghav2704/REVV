@@ -22,6 +22,7 @@ from app.routes.buyer_ai import router as buyer_ai_router
 from app.routes.dealer_accounts import public_dealer, router as dealer_accounts_router
 from app.routes.valuation import router as valuation_router
 from app.vehicle_spec_schemas import PUBLISH_REQUIRED, VehicleCreate, VehicleUpdate, require_key_specs
+from app.routes.dealer import router as dealer_router
 
 from fastapi import (
     Depends,
@@ -88,6 +89,7 @@ app.include_router(dealers_router)
 app.include_router(buyer_ai_router)
 app.include_router(dealer_accounts_router)
 app.include_router(valuation_router)
+app.include_router(dealer_router)
 
 
 

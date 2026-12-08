@@ -8,6 +8,7 @@ import AdminReports from "@/components/AdminReports";
 import AdminDealerQueue from "@/components/AdminDealerQueue";
 import AdminDealers from "@/components/AdminDealers";
 import { useCallback, useEffect, useState } from "react";
+import BetaAccessManager from "@/components/BetaAccessManager";
 
 const API = "";
 
@@ -404,6 +405,8 @@ export default function AdminPage() {
           not actual revenue. User management and moderation
           history will be added in later milestones.
         </p>
+
+        <BetaAccessManager />
       </section>
     </main>
   );
