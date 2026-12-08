@@ -1,6 +1,6 @@
 import { API_ORIGIN } from "@/lib/server-config";
 import { unstable_rethrow } from "next/navigation";
-import HeroFilm from "@/components/hero3d/HeroFilm";
+import HeroScroll from "@/components/hero3d/HeroScroll";
 
 import Link from "next/link";
 import CarSearch, {
@@ -73,8 +73,8 @@ export default async function Home() {
   return (
     <main className="min-h-screen text-white">
 
-      {/* HERO — CINEMATIC RENDERED FILM (scripts/hero-render/render_film.py) */}
-      <HeroFilm
+      {/* HERO — SCROLL-SCRUBBED GARAGE SEQUENCE (scripts/hero-render/render_garage.py) */}
+      <HeroScroll
         vehicleCount={error ? null : cars.length}
         locationCount={error ? null : locations.size}
       />

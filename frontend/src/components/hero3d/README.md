@@ -36,3 +36,17 @@ Full model/source/legal credits: public/hero3d/ATTRIBUTION.txt.
 Portrait composition is used below 760px wide *or* when the window is taller than wide.
 Previously 1024×768 clipped the car by 94px, 800×896 by 307px and 768×1024 (iPad portrait)
 by 424px. Windows ≥1.78:1 are unchanged.
+
+## Scroll-driven studio hero (December 2026)
+
+The homepage now uses `HeroScroll.tsx`, not `HeroFilm.tsx` (kept for rollback).
+`scripts/hero-render/render_studio.py` renders 180 frames in Blender Cycles: the same CC BY
+model, repainted metallic blue with badges removed, in a dark studio. `encode_garage.sh
+<frames> public/hero3d/studio studio` writes WebP frames at 1600 px (desktop) and 960 px
+(phones) plus `final.jpg`. The page draws the frame matching the scroll position on a
+canvas (native scroll, reversible, no scroll hijacking) and fades four scenes in and out:
+Entrance, Discovery, Intelligence (available vs coming-later features), Marketplace.
+Frames load coarse-to-fine (every 16th first). Reduced motion, Save-Data, no canvas or
+failed frames show the still layout. "Skip to marketplace" jumps to `#explore`.
+Render in batches of about 10 frames (`--frames 0,1,...`): long single runs can exhaust
+memory on a laptop. Existing frames are skipped, so a stopped render resumes.

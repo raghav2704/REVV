@@ -1,3 +1,16 @@
+Current homepage hero: scroll-driven studio sequence, December 2026.
+Vehicle: "BMW m4 CSL 2023" by Black Snow, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Author: https://sketchfab.com/BlackSnow02
+Source: https://sketchfab.com/3d-models/bmw-m4-csl-2023-26d05968e63b4fc28205cbb9abb0ea41
+Local model: bmw-m4-csl.glb (licence and distributor records below).
+REVV changes: repainted metallic blue, every badge/emblem material replaced with plain
+black, smoothed panel shading, placed in an original studio scene (floor, softbox and
+strip lights) and rendered as a 180-frame image sequence with Blender Cycles
+(frontend/scripts/hero-render/render_studio.py). No HDRI or third-party imagery is used
+in this scene. No affiliation with or endorsement by BMW or the model's author is implied.
+
+----------------------------------------------------------------------------
+
 Current live hero: real-time 3D BMW M4 CSL, November 2026.
 BMW m4 CSL 2023 by Black Snow, CC BY 4.0.
 Author: https://sketchfab.com/BlackSnow02
