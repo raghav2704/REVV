@@ -77,6 +77,8 @@ services:
         value: rules
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: REVV_AI_MODEL             # cheapest model; the spend cap is priced for it
+        value: claude-haiku-5-5
       - key: REVV_AI_DAILY_BUDGET_USD
         value: "5"
       - fromGroup: revv-shared

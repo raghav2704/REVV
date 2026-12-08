@@ -71,6 +71,7 @@ def delete_account(
     for table, column in (
         ("user_sessions", "user_id"), ("vehicle_watchlists", "user_id"), ("saved_searches", "user_id"),
         ("advisor_conversations", "user_id"), ("password_reset_tokens", "user_id"),
+        ("dealer_appraisals", "dealer_id"), ("dealer_profiles", "user_id"),
     ):
         db.execute(text(f"DELETE FROM {table} WHERE {column} = :user"), {"user": user.id})
     user.full_name = "Deleted user"

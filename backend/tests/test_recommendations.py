@@ -801,10 +801,26 @@ def test_claude_provider_falls_back_without_sdk(monkeypatch):
     assert "not installed" in result.notes[0]
 
 
+def claude_filters(**values):
+    """Build Claude's parsed output; every schema field is required, so fill the blanks."""
+    Schema = _claude_schema()
+    blanks = {name: ([] if "list" in str(field.annotation) else (False if field.annotation is bool else None))
+              for name, field in Schema.model_fields.items()}
+    return Schema(**{**blanks, **values})
+
+
+def test_claude_schema_has_no_optional_properties():
+    # Optional properties made the API reject the schema as "too complex".
+    schema = _claude_schema().model_json_schema()
+    assert set(schema["required"]) == set(schema["properties"])
+    for nested in schema.get("$defs", {}).values():
+        if "properties" in nested:
+            assert set(nested["required"]) == set(nested["properties"])
+
+
 def test_claude_output_is_validated_and_bounded(monkeypatch):
     fake_anthropic(monkeypatch)
-    Schema = _claude_schema()
-    parsed = Schema(
+    parsed = claude_filters(
         max_budget=30000, min_budget=90000, makes=["toyota", "Ferrari Fake Co"], models=["RAV4"],
         body_type="SUV", min_year=1800, min_seats=7, seats_required=True, priorities=["family"],
         exclude_makes=["BMW", "Toyota"], exclude_fuels=["Diesel"], unsupported=["colour"],
@@ -815,7 +831,7 @@ def test_claude_output_is_validated_and_bounded(monkeypatch):
     text = "family toyta RAV4 SUV, seven seats needed, no diesel, avoid BMW, red, $30k"
     result = ClaudePreferenceInterpreter(client=client).interpret(text)
     call = client.calls[0]
-    assert call["model"] == "claude-opus-5-5" and "<description>" in call["messages"][0]["content"]
+    assert call["model"] == "claude-haiku-5-5" and "<description>" in call["messages"][0]["content"]
     assert call["output_config"] == {"effort": "low"} and "untrusted" in call["system"]
     values = result.inferred
     assert result.provider == "claude"
@@ -840,6 +856,16 @@ def test_claude_failures_fall_back_to_rules(monkeypatch, failure, reason):
     assert result.inferred["fuel_type"] == "Hybrid"
 
 
+def test_missing_api_key_reported_as_missing_key(monkeypatch):
+    # anthropic 2.x raises TypeError at request time when no credentials exist.
+    fake_anthropic(monkeypatch)
+    client = FakeClient(error=TypeError('"Could not resolve authentication method. Expected one of api_key, auth_token, or credentials to be set."'))
+    result = ClaudePreferenceInterpreter(client=client).interpret("hybrid hatchback under $25k")
+    assert result.provider == "rules" and "no API key is configured" in result.notes[0]
+    bad_output = FakeClient(error=TypeError("unexpected keyword"))
+    assert "could not be validated" in ClaudePreferenceInterpreter(client=bad_output).interpret("SUV under $40k").notes[0]
+
+
 def test_claude_refusal_falls_back(monkeypatch):
     fake_anthropic(monkeypatch)
     client = FakeClient(parsed=None, stop_reason="refusal")
@@ -849,8 +875,8 @@ def test_claude_refusal_falls_back(monkeypatch):
 
 def test_claude_provider_end_to_end_without_network(client, monkeypatch):
     fake_anthropic(monkeypatch)
-    parsed = _claude_schema()(max_budget=30000, body_type="Sedan",
-                              evidence=[{"phrase": "sedan", "field": "body_type"}])
+    parsed = claude_filters(max_budget=30000, body_type="Sedan",
+                            evidence=[{"phrase": "sedan", "field": "body_type"}])
     from app.recommendations import interpreter
     monkeypatch.setattr(interpreter, "get_interpreter",
                         lambda: ClaudePreferenceInterpreter(client=FakeClient(parsed)))
@@ -870,3 +896,51 @@ def test_similar_cars_are_public_active_and_exclude_self(client, db):
     assert data["basis"]["price_band"] == [15000, 30000]
     assert client.get("/api/v1/recommendations/similar/2").status_code == 404  # draft
     assert client.get("/api/v1/recommendations/similar/999").status_code == 404
+
+
+def test_repeat_reading_of_same_description_is_billed_once(monkeypatch):
+    from app.recommendations import interpreter as interp
+    module = fake_anthropic(monkeypatch)
+    client = FakeClient(claude_filters(max_budget=25000, body_type="SUV"))
+    module.Anthropic = lambda **kwargs: client
+    interp._READ_CACHE.clear()
+    try:
+        first = ClaudePreferenceInterpreter().interpret("SUV under $25k")
+        second = ClaudePreferenceInterpreter().interpret("  suv UNDER $25k ")
+        assert len(client.calls) == 1
+        assert first.provider == second.provider == "claude"
+        assert second.inferred["max_budget"] == 25000
+    finally:
+        interp._READ_CACHE.clear()
+
+
+def test_spend_cap_uses_the_configured_models_prices(monkeypatch):
+    from app.ai import config
+    try:
+        monkeypatch.setenv("REVV_AI_MODEL", "claude-haiku-5-5")
+        config.settings.cache_clear()
+        assert (config.settings().input_per_mtok, config.settings().output_per_mtok) == (0.10, 0.50)
+        monkeypatch.setenv("REVV_AI_MODEL", "some-future-model")
+        config.settings.cache_clear()
+        assert config.settings().input_per_mtok == max(p[0] for p in config.PRICES.values()) * 1.25
+        monkeypatch.delenv("REVV_AI_MODEL")
+        config.settings.cache_clear()
+        assert config.settings().model == "claude-haiku-5-5"
+    finally:
+        config.settings.cache_clear()
+
+
+def test_visitor_over_daily_ai_limit_gets_rules_not_an_error(monkeypatch):
+    from fastapi import HTTPException
+    from app.routes import recommendations as routes
+    monkeypatch.setattr(routes, "ai_settings", lambda: SimpleNamespace(claude_enabled=True))
+
+    def limited(request, bucket, limit, window, identity=None):
+        assert bucket == "finder_ai_ip_day"
+        raise HTTPException(429, "Too many attempts. Try again later.")
+
+    monkeypatch.setattr(routes, "auth_rate_limit", limited)
+    monkeypatch.setattr(routes, "metered_interpreter", lambda db: (_ for _ in ()).throw(AssertionError("Claude used")))
+    interpreter, note = routes._interpreter(object(), request=object())
+    assert isinstance(interpreter, RuleBasedPreferenceInterpreter)
+    assert note == routes.AI_LIMIT_NOTE

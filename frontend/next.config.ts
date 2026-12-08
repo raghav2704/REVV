@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     "localhost",
     "127.0.0.1",
+    // Optional, dev only: comma-separated LAN hosts (e.g. 192.168.1.20) to test on a phone.
+    ...(process.env.REVV_DEV_HOSTS || "").split(",").map((host) => host.trim()).filter(Boolean),
   ],
 
   turbopack: {

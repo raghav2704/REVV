@@ -78,7 +78,7 @@ export default function DealerWorkspace({ orgId }: { orgId: number }) {
   }
 
   if (state === "signed-out") return <Shell><SignInRequired what="this dealership" detail="Sign in with the account that belongs to this dealership." /></Shell>;
-  if (state === "missing") return <Shell><p className="text-slate-300">This dealership doesn’t exist or you’re not part of it. <Link href="/dealer" className="text-blue-300 underline">Your dealerships</Link></p></Shell>;
+  if (state === "missing") return <Shell><p className="text-slate-300">This dealership doesn’t exist or you’re not part of it. <Link href="/dealer/dealerships" className="text-blue-300 underline">Your dealerships</Link></p></Shell>;
   if (state === "error") return <Shell><p role="alert" className="text-red-300">The dealership couldn’t be loaded. Refresh to try again.</p></Shell>;
   if (!org) return <Shell><p className="text-slate-400">Loading…</p></Shell>;
 
@@ -89,7 +89,7 @@ export default function DealerWorkspace({ orgId }: { orgId: number }) {
 
   return (
     <Shell>
-      <Link href="/dealer" className="text-sm text-blue-300">← Your dealerships</Link>
+      <Link href="/dealer/dealerships" className="text-sm text-blue-300">← Your dealerships</Link>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{org.name}</h1>
         <StatusBadge status={org.status} />

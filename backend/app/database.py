@@ -7,7 +7,9 @@ from sqlalchemy.engine import make_url
 from app.security import PRODUCTION
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-load_dotenv()
+# Tests set REVV_IGNORE_DOTENV=1 so a developer's private .env can never change them.
+if os.getenv("REVV_IGNORE_DOTENV") != "1":
+    load_dotenv()
 
 def runtime_database_url() -> str:
     """The URL the app connects with.

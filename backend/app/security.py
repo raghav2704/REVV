@@ -16,7 +16,9 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-load_dotenv()
+# Tests set REVV_IGNORE_DOTENV=1 so a developer's private .env can never change them.
+if os.getenv("REVV_IGNORE_DOTENV") != "1":
+    load_dotenv()
 logger = logging.getLogger("revv.security")
 ENVIRONMENT = os.getenv("REVV_ENV", "development")
 if ENVIRONMENT not in {"development", "test", "production"}:
@@ -144,7 +146,8 @@ class SecurityMiddleware:
                 verify_write_origin(Request(scope))
             except HTTPException as error:
                 return await JSONResponse({"detail": error.detail}, status_code=error.status_code)(scope, receive, secure_send)
-        limit = 52 * 1024 * 1024 if scope["path"].endswith("/images") and scope["method"] == "POST" else 64 * 1024
+        photo_upload = scope["method"] == "POST" and (scope["path"].endswith("/images") or scope["path"] == "/api/v1/valuations")
+        limit = 52 * 1024 * 1024 if photo_upload else 64 * 1024
         length = headers.get("content-length")
         if length is not None:
             try:

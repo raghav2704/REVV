@@ -6,6 +6,7 @@ import RevvLoader from "@/components/RevvLoader";
 import EmptyState from "@/components/EmptyState";
 import AdminReports from "@/components/AdminReports";
 import AdminDealerQueue from "@/components/AdminDealerQueue";
+import AdminDealers from "@/components/AdminDealers";
 import { useCallback, useEffect, useState } from "react";
 
 const API = "";
@@ -267,6 +268,7 @@ export default function AdminPage() {
           </div>
         </div>
 
+        <AdminDealers />
         <AdminReports />
         <AdminDealerQueue />
 

@@ -1,6 +1,8 @@
 """A deliberately small, maintained phrase taxonomy, not LLM understanding."""
 
 import difflib
+import time
+from collections import OrderedDict
 import os
 import re
 from dataclasses import dataclass, field
@@ -580,7 +582,7 @@ Rules:
 
 def _claude_schema():
     from typing import Literal, Optional
-    from pydantic import BaseModel, Field
+    from pydantic import BaseModel
     from app.vehicle_spec_schemas import BodyType, Drivetrain, FuelType, Transmission
 
     class Evidence(BaseModel):
@@ -591,29 +593,56 @@ def _claude_schema():
         written: str
         meant: str
 
+    # Every field is required (nullable where optional). Optional properties with
+    # defaults made the API reject the schema as "too complex" (or time out).
     class ClaudeFilters(BaseModel):
-        max_budget: Optional[int] = None
-        min_budget: Optional[int] = None
-        makes: list[str] = Field(default_factory=list)
-        models: list[str] = Field(default_factory=list)
-        body_type: Optional[BodyType] = None
-        fuel_type: Optional[FuelType] = None
-        transmission: Optional[Transmission] = None
-        drivetrain: Optional[Drivetrain] = None
-        location: Optional[str] = None
-        min_year: Optional[int] = None
-        max_mileage: Optional[int] = None
-        min_seats: Optional[int] = None
-        seats_required: bool = False
-        priorities: list[Literal["sporty", "reliability", "efficiency", "family", "luxury", "running_costs"]] = Field(default_factory=list)
-        exclude_makes: list[str] = Field(default_factory=list)
-        exclude_fuels: list[FuelType] = Field(default_factory=list)
-        unsupported: list[str] = Field(default_factory=list)
-        ambiguities: list[str] = Field(default_factory=list)
-        corrections: list[Correction] = Field(default_factory=list)
-        evidence: list[Evidence] = Field(default_factory=list)
+        max_budget: Optional[int]
+        min_budget: Optional[int]
+        makes: list[str]
+        models: list[str]
+        body_type: Optional[BodyType]
+        fuel_type: Optional[FuelType]
+        transmission: Optional[Transmission]
+        drivetrain: Optional[Drivetrain]
+        location: Optional[str]
+        min_year: Optional[int]
+        max_mileage: Optional[int]
+        min_seats: Optional[int]
+        seats_required: bool
+        priorities: list[Literal["sporty", "reliability", "efficiency", "family", "luxury", "running_costs"]]
+        exclude_makes: list[str]
+        exclude_fuels: list[FuelType]
+        unsupported: list[str]
+        ambiguities: list[str]
+        corrections: list[Correction]
+        evidence: list[Evidence]
 
     return ClaudeFilters
+
+
+# Recent Claude readings, so one search that reads the same description twice
+# (preview, then results) is billed once. In memory only, short-lived, small.
+_READ_CACHE: "OrderedDict[tuple[str, str], tuple[float, object]]" = OrderedDict()
+_READ_CACHE_SIZE = 256
+_READ_CACHE_SECONDS = 600
+
+
+def _cached_reading(key):
+    entry = _READ_CACHE.get(key)
+    if entry is None:
+        return None
+    stored_at, parsed = entry
+    if time.monotonic() - stored_at > _READ_CACHE_SECONDS:
+        _READ_CACHE.pop(key, None)
+        return None
+    return parsed
+
+
+def _remember_reading(key, parsed):
+    _READ_CACHE[key] = (time.monotonic(), parsed)
+    _READ_CACHE.move_to_end(key)
+    while len(_READ_CACHE) > _READ_CACHE_SIZE:
+        _READ_CACHE.popitem(last=False)
 
 
 class ClaudePreferenceInterpreter:
@@ -630,8 +659,8 @@ class ClaudePreferenceInterpreter:
         # Called with response.usage after every model call, so the shared daily
         # spend cap counts finder traffic (see app/ai/metered.py).
         self.usage_hook = usage_hook
-        self.model = model or os.getenv("REVV_AI_MODEL", "claude-opus-5-5")
-        self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "10"))
+        self.model = model or os.getenv("REVV_AI_MODEL", "claude-haiku-5-5").strip() or "claude-haiku-5-5"
+        self.timeout = timeout or float(os.getenv("REVV_AI_TIMEOUT_SECONDS", "20"))
         self.rules = RuleBasedPreferenceInterpreter()
 
     def _fallback(self, text, reason):
@@ -647,6 +676,11 @@ class ClaudePreferenceInterpreter:
             import anthropic
         except ImportError:
             return self._fallback(text, "the anthropic package is not installed")
+        cache_key = (self.model, " ".join(text.split()).casefold())
+        if self.client is None:  # injected test clients are never cached
+            cached = _cached_reading(cache_key)
+            if cached is not None:
+                return self._convert(text, cached)
         try:
             client = self.client or anthropic.Anthropic(timeout=self.timeout, max_retries=1)
             response = client.messages.parse(
@@ -665,6 +699,11 @@ class ClaudePreferenceInterpreter:
             return self._fallback(text, "the AI service could not be reached")
         except anthropic.APIStatusError as error:
             return self._fallback(text, f"AI service error {error.status_code}")
+        except TypeError as error:
+            # The SDK raises TypeError at request time when no API key/credentials exist.
+            if "authentication" in str(error).lower():
+                return self._fallback(text, "no API key is configured")
+            return self._fallback(text, "the AI response could not be validated")
         except Exception:  # malformed output or validation failure
             return self._fallback(text, "the AI response could not be validated")
         if self.usage_hook is not None:
@@ -674,6 +713,8 @@ class ClaudePreferenceInterpreter:
                 pass
         if response.stop_reason == "refusal" or response.parsed_output is None:
             return self._fallback(text, "the AI declined this description")
+        if self.client is None:
+            _remember_reading(cache_key, response.parsed_output)
         return self._convert(text, response.parsed_output)
 
     def _convert(self, text, parsed):
