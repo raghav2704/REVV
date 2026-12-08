@@ -29,7 +29,9 @@ import render_drive as base  # noqa: E402  (car import, material tuning, headlig
 
 FRAMES = 180
 SMOOTH = '--rough-panels' not in sys.argv  # smooth painted panels by default
-PANEL_MODE = 'subsurf' if '--subsurf' in sys.argv else 'normals'
+# weldsub (default) gave the cleanest long reflections in side-by-side tests.
+PANEL_MODE = next((m for m in ('subsurf', 'weld', 'normals') if f'--{m}' in sys.argv), 'weldsub')
+SOFT = '--old-lights' not in sys.argv
 SCALE = 4.79 / 4.541  # true length of the car the model represents
 
 
@@ -44,6 +46,10 @@ def parse_args():
     p.add_argument("--frames", default="")
     p.add_argument("--rough-panels", action="store_true")
     p.add_argument("--subsurf", action="store_true")
+    p.add_argument("--weld", action="store_true", help="weld split panel seams, then smooth normals")
+    p.add_argument("--weldsub", action="store_true", help="weld seams, then subdivide (default)")
+    p.add_argument("--normals", action="store_true", help="old shading-only smoothing")
+    p.add_argument("--old-lights", action="store_true", help="first-version strip lighting")
     return p.parse_args(argv)
 
 
@@ -131,7 +137,14 @@ def blue_paint(meshes):
     # Smooth the simplified body panels so long reflections stay straight.
     if SMOOTH:
         for obj in painted:
-            if PANEL_MODE == "subsurf":
+            if PANEL_MODE in ("weld", "weldsub"):
+                weld_panel(obj)
+            if PANEL_MODE == "weldsub":
+                mod = obj.modifiers.new("Smooth panels", "SUBSURF")
+                mod.levels = mod.render_levels = 2
+                mod.boundary_smooth = "PRESERVE_CORNERS"
+                mod.use_creases = True
+            elif PANEL_MODE == "subsurf":
                 mod = obj.modifiers.new("Smooth panels", "SUBSURF")
                 mod.levels = mod.render_levels = 1
                 mod.boundary_smooth = "PRESERVE_CORNERS"
@@ -142,6 +155,24 @@ def blue_paint(meshes):
                 mod.mode = "FACE_AREA"
                 mod.weight = 80
                 mod.keep_sharp = True
+
+
+def weld_panel(obj):
+    """The imported panels are triangles split along UV seams, so shading breaks at
+    every seam and long reflections ripple. Weld the seams, pair triangles into
+    quads, and mark only real creases sharp."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+    bmesh.ops.join_triangles(bm, faces=bm.faces, angle_face_threshold=math.radians(30),
+                             angle_shape_threshold=math.radians(40))
+    for edge in bm.edges:
+        edge.smooth = not (edge.is_manifold and edge.calc_face_angle(0) > math.radians(50))
+    bm.to_mesh(obj.data)
+    bm.free()
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
 
 
 def studio_floor():
@@ -155,8 +186,14 @@ def studio_floor():
     noise.inputs["Scale"].default_value = 0.7
     noise.inputs["Detail"].default_value = 5
     rough = nodes.new("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value = 0.22
-    rough.inputs["To Max"].default_value = 0.42
+    rough.inputs["To Min"].default_value = 0.34 if SOFT else 0.22
+    rough.inputs["To Max"].default_value = 0.52 if SOFT else 0.42
+    if SOFT:
+        # Darker, less reflective, glossier: a dim mirror of the car, not a grey disc.
+        bsdf.inputs["Base Color"].default_value = (0.006, 0.006, 0.008, 1)
+        bsdf.inputs["Specular IOR Level"].default_value = 0.3
+        rough.inputs["To Min"].default_value = 0.16
+        rough.inputs["To Max"].default_value = 0.34
     links.new(noise.outputs["Fac"], rough.inputs["Value"])
     links.new(rough.outputs["Result"], bsdf.inputs["Roughness"])
     floor.data.materials.append(m)
@@ -179,6 +216,9 @@ def rect_light(name, location, target, energy, size, size_y, color=(1, 1, 1)):
 def studio_lights():
     """Overhead softbox, two long side strips and a cool rim light. They rise as the
     car emerges and dim at the end, handing over to the dark marketplace page."""
+    if SOFT:
+        soft_studio_lights()
+        return
     softbox = rect_light("Overhead softbox", (0, 0, 4.4), (0, 0, 0), 0, 7.5, 2.4)
     left = rect_light("Strip left", (0.2, -4.2, 2.8), (0, 0, 0.5), 0, 6.5, 0.22)
     right = rect_light("Strip right", (0.2, 4.2, 2.8), (0, 0, 0.5), 0, 6.5, 0.22)
@@ -187,6 +227,27 @@ def studio_lights():
     for strip in (left, right):
         key_energy(strip, {0: 0, 24: 0, 52: 420, 145: 420, 179: 60})
     key_energy(rim, {0: 160, 40: 160, 70: 90, 179: 40})
+
+
+def soft_studio_lights():
+    """Large diffusers instead of thin strips: broad, even gradients along the
+    panels (the way car studios shoot), a higher softbox so the floor gets a soft
+    falloff instead of hot pools, and a low fill that opens up the close-up wheel."""
+    softbox = rect_light("Overhead softbox", (0, 0, 5.6), (0, 0, 0), 0, 9.0, 3.6)
+    left = rect_light("Side diffuser left", (0.3, -5.4, 3.1), (0, 0, 0.6), 0, 7.5, 1.6)
+    right = rect_light("Side diffuser right", (0.3, 5.4, 3.1), (0, 0, 0.6), 0, 7.5, 1.6)
+    rim = rect_light("Rim", (6.0, 2.8, 1.7), (0, 0, 0.6), 160, 4.5, 1.4, (0.6, 0.75, 1.0))
+    fill = rect_light("Low fill", (3.4, -3.6, 0.55), (1.7, -0.9, 0.35), 0, 2.2, 0.8, (0.85, 0.9, 1.0))
+    key_energy(softbox, {0: 0, 14: 0, 40: 400, 56: 420, 68: 220, 88: 220, 104: 520, 140: 420, 179: 100})
+    key_energy(left, {0: 0, 24: 0, 52: 170, 70: 120, 145: 120, 179: 25})
+    # The far-side diffuser mirrors in the floor during the side view: dip it there.
+    key_energy(right, {0: 0, 24: 0, 52: 150, 64: 40, 92: 40, 108: 120, 145: 120, 179: 25})
+    key_energy(rim, {0: 160, 40: 160, 70: 100, 179: 40})
+    key_energy(fill, {0: 0, 115: 0, 138: 45, 152: 45, 170: 0})
+    # Grid-style spread: the softbox and diffusers light the car, not the whole floor.
+    softbox.data.spread = math.radians(75)
+    for side in (left, right):
+        side.data.spread = math.radians(80)
 
 
 # ----------------------------------------------------------------- camera
