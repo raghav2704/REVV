@@ -110,7 +110,7 @@ export default function HeroScroll({ vehicleCount, locationCount }: Props) {
       const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
       const w = img.naturalWidth * scale;
       const h = img.naturalHeight * scale;
-      const shift = width > height * 1.25 ? width * 0.09 : 0;
+      const shift = width > height * 1.25 ? width * 0.12 : 0;
       context.fillStyle = "#030407";
       context.fillRect(0, 0, width, height);
       context.drawImage(img, (width - w) / 2 + shift, (height - h) / 2, w, h);
